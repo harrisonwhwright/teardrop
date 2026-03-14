@@ -36,10 +36,10 @@ function IntensityDrops({ level }) {
 
 export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete }) {
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
+  const [localCommentCount, setLocalCommentCount] = useState(cry.commentCount || 0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [hugAnimating, setHugAnimating] = useState(false);
   const [hugPending, setHugPending] = useState(false);
@@ -51,10 +51,11 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
   const visibilityInfo = VISIBILITY_OPTIONS.find(v => v.id === cry.visibility);
   const hugCount = cry.hugs || 0;
 
-  const toggleComments = async (e) => {
-    e.stopPropagation();
+  const toggleComments = async () => {
     if (!showComments) {
-      setComments(await getComments(cry.id));
+      const fetched = await getComments(cry.id);
+      setComments(fetched);
+      setLocalCommentCount(fetched.length);
     }
     setShowComments(!showComments);
   };
@@ -65,6 +66,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     if (!commentText.trim()) return;
     const updated = await addComment(cry.id, { text: commentText.trim() });
     setComments(updated);
+    setLocalCommentCount(updated.length);
     setCommentText('');
     toast.success('Comment added');
   };
@@ -119,8 +121,8 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
   return (
     <>
       <div
-        className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:shadow-md transition-shadow cursor-pointer overflow-hidden"
-        onClick={() => setExpanded(!expanded)}
+        className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden cursor-pointer"
+        onClick={toggleComments}
       >
         <div className="p-4">
           {/* Header */}
@@ -171,13 +173,13 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
 
           {/* Note */}
           {cry.triggerNote && (
-            <p className={`text-sm text-slate-600 dark:text-slate-300 mb-3 ${expanded ? '' : 'line-clamp-3'}`}>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">
               {cry.triggerNote}
             </p>
           )}
 
-          {/* Expanded details */}
-          {expanded && cry.location && (
+          {/* Location */}
+          {cry.location && (
             <p className="text-xs text-slate-400 mb-3">📍 {cry.location}</p>
           )}
         </div>
@@ -208,7 +210,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-50 dark:border-slate-700">
+          <div className="flex items-center gap-2 pt-2 border-t border-slate-50 dark:border-slate-700" onClick={e => e.stopPropagation()}>
             {isOwn ? (
               hugCount > 0 && (
                 <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm bg-slate-50 dark:bg-slate-700 text-slate-400 dark:text-slate-500">
@@ -233,10 +235,10 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
               </button>
             )}
             <button
-              onClick={toggleComments}
+              onClick={(e) => { e.stopPropagation(); toggleComments(); }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-500 transition-all"
             >
-              💬 {(showComments ? comments.length : cry.commentCount) || ''}
+              💬{localCommentCount > 0 && <span>{localCommentCount}</span>}
             </button>
             {isOwn && (
               <>
