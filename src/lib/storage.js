@@ -1,4 +1,5 @@
 import { getSupabase } from './supabase';
+import { sanitizeText, sanitizeName, sanitizeComment, sanitizeLocation, validateIntensity } from './sanitize';
 
 // ---- Helper: get current auth user ID ----
 async function getAuthUserId() {
@@ -31,7 +32,7 @@ export async function saveUser(updates) {
   if (!userId) return;
   await getSupabase()
     .from('profiles')
-    .update({ name: updates.name, emoji: updates.emoji })
+    .update({ name: sanitizeName(updates.name), emoji: updates.emoji })
     .eq('id', userId);
 }
 
@@ -110,14 +111,14 @@ export async function addCry(cry) {
 
   const payload = {
     user_id: userId,
-    intensity: cry.intensity,
+    intensity: validateIntensity(cry.intensity),
     trigger: cry.trigger || null,
-    trigger_label: cry.triggerLabel || null,
-    trigger_note: cry.triggerNote || null,
+    trigger_label: cry.triggerLabel ? sanitizeText(cry.triggerLabel, 100) : null,
+    trigger_note: cry.triggerNote ? sanitizeText(cry.triggerNote, 1000) : null,
     duration: cry.duration || 'minutes',
     mood_after: cry.moodAfter || 'neutral',
-    location: cry.location || null,
-    visibility: cry.visibility || 'friends',
+    location: cry.location ? sanitizeLocation(cry.location) : null,
+    visibility: ['public', 'friends', 'private'].includes(cry.visibility) ? cry.visibility : 'friends',
     photo_url: photoUrl,
     created_at: cry.createdAt || new Date().toISOString(),
   };
@@ -367,10 +368,12 @@ export async function getComments(cryId) {
 export async function addComment(cryId, comment) {
   const userId = await getAuthUserId();
   if (!userId) return [];
+  const cleanText = sanitizeComment(comment.text);
+  if (!cleanText) return getComments(cryId);
   await getSupabase().from('comments').insert({
     cry_id: cryId,
     user_id: userId,
-    text: comment.text,
+    text: cleanText,
   });
   return getComments(cryId);
 }
