@@ -81,7 +81,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     setHugPending(true);
     setHugAnimating(true);
     setTimeout(() => setHugAnimating(false), 600);
-    if (!hugged) toast('❤️ Liked!', { duration: 1500 });
+    if (!hugged) toast('🤗 Hug sent!', { duration: 1500 });
     try {
       await onHug?.(cry.id);
     } finally {
@@ -236,7 +236,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
               onClick={toggleComments}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-500 transition-all"
             >
-              💬 {comments.length || ''}
+              💬 {(showComments ? comments.length : cry.commentCount) || ''}
             </button>
             {isOwn && (
               <>

@@ -59,6 +59,7 @@ function mapCryFromDb(row) {
     visibility: row.visibility,
     photo: row.photo_url,
     hugs: row.hug_count || 0,
+    commentCount: row.comments?.[0]?.count ?? 0,
     createdAt: row.created_at,
   };
 }
@@ -69,7 +70,7 @@ export async function getCries(limit = 20, offset = 0) {
   // RLS handles visibility — this returns all cries the user is allowed to see
   const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
   if (error) console.error('[getCries] error:', error);
@@ -81,7 +82,7 @@ export async function getMyCries() {
   if (!userId) return [];
   const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
   if (error) console.error('[getMyCries] error:', error);
@@ -127,7 +128,7 @@ export async function addCry(cry) {
   const { data, error } = await supabase
     .from('cries')
     .insert(payload)
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .single();
 
   if (error) {
@@ -141,7 +142,7 @@ export async function addCry(cry) {
 export async function getCry(id) {
   const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .eq('id', id)
     .single();
   if (error || !data) return null;
@@ -166,7 +167,7 @@ export async function updateCry(id, updates) {
     .update(payload)
     .eq('id', id)
     .eq('user_id', userId)
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .single();
   if (error) { console.error('[updateCry] error:', error); return null; }
   return data ? mapCryFromDb(data) : null;
@@ -248,7 +249,7 @@ export async function getProfileByFriendCode(friendCode) {
 export async function getUserCries(userId) {
   const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(50);
