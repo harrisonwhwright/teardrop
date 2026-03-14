@@ -1,0 +1,276 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '@/lib/storage';
+import Navbar from '@/components/Navbar';
+import ConfirmDialog from '@/components/ConfirmDialog';
+
+export default function FriendsPage() {
+  const router = useRouter();
+  const [user, setUser] = useState(null);
+  const [friends, setFriends] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [friendCode, setFriendCode] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [ready, setReady] = useState(false);
+  const [removingFriend, setRemovingFriend] = useState(null);
+
+  useEffect(() => {
+    async function init() {
+      const u = await getUser();
+      if (!u) {
+        router.replace('/login');
+        return;
+      }
+      setUser(u);
+      setFriends(await getFriends());
+      setRequests(await getFriendRequests());
+      setReady(true);
+    }
+    init();
+  }, [router]);
+
+  const handleSendRequest = async () => {
+    setError('');
+    setSuccess('');
+    const raw = friendCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    if (!raw) return;
+
+    const code = 'TD-' + raw;
+
+    if (code === user?.friendCode) {
+      setError("That's your own code!");
+      return;
+    }
+
+    if (raw.length !== 4) {
+      setError('Enter 4 characters (e.g. A1B2)');
+      return;
+    }
+
+    const result = await sendFriendRequest(code);
+
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setRequests(result.requests);
+      setFriendCode('');
+      setSuccess('Friend request sent!');
+      setTimeout(() => setSuccess(''), 4000);
+    }
+  };
+
+  const handleAccept = async (friendCode) => {
+    const result = await acceptFriendRequest(friendCode);
+    setFriends(result.friends);
+    setRequests(result.requests);
+  };
+
+  const handleDecline = async (friendCode) => {
+    const updated = await declineFriendRequest(friendCode);
+    setRequests(updated);
+  };
+
+  const handleCancel = async (friendCode) => {
+    const updated = await cancelFriendRequest(friendCode);
+    setRequests(updated);
+  };
+
+  const handleRemoveFriend = async () => {
+    if (!removingFriend) return;
+    const updated = await removeFriend(removingFriend);
+    setFriends(updated);
+    setRemovingFriend(null);
+  };
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(user?.friendCode || '');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (!ready) return null;
+
+  const incomingRequests = requests.filter(r => r.direction === 'incoming' && r.status === 'pending');
+  const outgoingRequests = requests.filter(r => r.direction === 'outgoing' && r.status === 'pending');
+
+  return (
+    <div className="min-h-screen pb-24">
+      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Friends</h1>
+          <p className="text-xs text-slate-400">Share your tears with people who care</p>
+        </div>
+      </div>
+
+      <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+        {/* Your Friend Code */}
+        <div className="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950 dark:to-purple-950 rounded-2xl p-5 border border-indigo-100 dark:border-indigo-800">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Your Friend Code</p>
+          <div className="flex items-center gap-3">
+            <div className="flex-1 bg-white dark:bg-slate-800 rounded-xl px-4 py-3 font-mono text-lg font-bold text-indigo-600 dark:text-indigo-400 tracking-wider text-center border border-indigo-100 dark:border-indigo-800">
+              {user?.friendCode}
+            </div>
+            <button
+              onClick={copyCode}
+              className="px-4 py-3 bg-indigo-600 text-white rounded-xl font-medium text-sm hover:bg-indigo-700 transition-colors"
+            >
+              {copied ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">Share this code with friends so they can add you</p>
+        </div>
+
+        {/* Add Friend */}
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Send Friend Request</p>
+          <div className="flex gap-2">
+            <div className="flex-1 relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-400 dark:text-slate-500 pointer-events-none">TD-</span>
+              <input
+                type="text"
+                value={friendCode}
+                onChange={e => setFriendCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                placeholder="XXXX"
+                className="w-full pl-12 pr-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm font-mono uppercase placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200"
+                maxLength={4}
+              />
+            </div>
+            <button
+              onClick={handleSendRequest}
+              className="px-5 py-3 bg-indigo-600 text-white rounded-xl font-medium text-sm hover:bg-indigo-700 transition-colors"
+            >
+              Send
+            </button>
+          </div>
+          {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
+          {success && <p className="text-xs text-green-600 dark:text-green-400 mt-2">{success}</p>}
+        </div>
+
+        {/* Incoming Friend Requests */}
+        {incomingRequests.length > 0 && (
+          <div>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+              Friend Requests ({incomingRequests.length})
+            </p>
+            <div className="space-y-2">
+              {incomingRequests.map(req => (
+                <div
+                  key={req.friendCode}
+                  className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-indigo-100 dark:border-indigo-800 flex items-center gap-3"
+                >
+                  <span className="w-10 h-10 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg">
+                    {req.emoji}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{req.name}</p>
+                    <p className="text-xs text-slate-400 font-mono">{req.friendCode}</p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => handleAccept(req.friendCode)}
+                      className="px-3 py-1.5 bg-green-500 text-white rounded-lg text-xs font-medium hover:bg-green-600 transition-colors"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      onClick={() => handleDecline(req.friendCode)}
+                      className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-lg text-xs font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Outgoing Requests */}
+        {outgoingRequests.length > 0 && (
+          <div>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+              Pending Sent Requests ({outgoingRequests.length})
+            </p>
+            <div className="space-y-2">
+              {outgoingRequests.map(req => (
+                <div
+                  key={req.friendCode}
+                  className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center gap-3"
+                >
+                  <span className="w-10 h-10 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-700 dark:to-slate-600 rounded-full flex items-center justify-center text-lg">
+                    {req.emoji}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{req.name}</p>
+                    <p className="text-xs text-slate-400 font-mono">{req.friendCode}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-amber-500 dark:text-amber-400">Pending</span>
+                    <button
+                      onClick={() => handleCancel(req.friendCode)}
+                      className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-lg text-xs font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Friends List */}
+        <div>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+            Your Friends {friends.length > 0 && `(${friends.length})`}
+          </p>
+          {friends.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-8">
+              No friends yet. Send a friend request above!
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {friends.map(friend => (
+                <div
+                  key={friend.friendCode}
+                  className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center gap-3"
+                >
+                  <span className="w-10 h-10 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg">
+                    {friend.emoji}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{friend.name}</p>
+                    <p className="text-xs text-slate-400 font-mono">{friend.friendCode}</p>
+                  </div>
+                  <button
+                    onClick={() => setRemovingFriend(friend.friendCode)}
+                    className="px-3 py-1.5 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Navbar />
+
+      <ConfirmDialog
+        open={!!removingFriend}
+        title="Remove friend?"
+        message="They won't be able to see your friends-only cries anymore."
+        confirmLabel="Remove"
+        danger
+        onConfirm={handleRemoveFriend}
+        onCancel={() => setRemovingFriend(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,422 @@
+'use client';
+
+import { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { addCry, getUser, getCustomTriggers, addCustomTrigger, removeCustomTrigger, getHiddenTriggers, hideTrigger, unhideTrigger } from '@/lib/storage';
+import { DEFAULT_TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
+
+export default function CryForm() {
+  const router = useRouter();
+  const fileInputRef = useRef(null);
+  const [intensity, setIntensity] = useState(3);
+  const [trigger, setTrigger] = useState('');
+  const [customOtherText, setCustomOtherText] = useState('');
+  const [triggerNote, setTriggerNote] = useState('');
+  const [duration, setDuration] = useState('');
+  const [moodAfter, setMoodAfter] = useState('');
+  const [location, setLocation] = useState('');
+  const [visibility, setVisibility] = useState('friends');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [useCustomDate, setUseCustomDate] = useState(false);
+  const [customDate, setCustomDate] = useState('');
+  const [customTime, setCustomTime] = useState('');
+
+  // Trigger management
+  const [customTriggers, setCustomTriggers] = useState([]);
+  const [hiddenTriggers, setHiddenTriggers] = useState([]);
+  const [showManageTriggers, setShowManageTriggers] = useState(false);
+  const [newTriggerName, setNewTriggerName] = useState('');
+
+  useEffect(() => {
+    async function loadTriggers() {
+      setCustomTriggers(await getCustomTriggers());
+      setHiddenTriggers(await getHiddenTriggers());
+    }
+    loadTriggers();
+  }, []);
+
+  const visibleDefaults = DEFAULT_TRIGGERS.filter(t => t.id !== 'other' && !hiddenTriggers.includes(t.id));
+  const allTriggers = [...visibleDefaults, ...customTriggers, DEFAULT_TRIGGERS.find(t => t.id === 'other')];
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      alert('Photo must be under 2MB');
+      return;
+    }
+    setPhotoFile(file);
+    // Create preview
+    const reader = new FileReader();
+    reader.onload = (ev) => setPhotoPreview(ev.target.result);
+    reader.readAsDataURL(file);
+  };
+
+  const removePhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleAddCustomTrigger = async () => {
+    const cleaned = newTriggerName.trim().replace(/[^a-zA-Z0-9 ]/g, '');
+    if (!cleaned || cleaned.length > 20) return;
+    const updated = await addCustomTrigger(cleaned);
+    setCustomTriggers(updated);
+    setNewTriggerName('');
+  };
+
+  const handleRemoveCustomTrigger = async (id) => {
+    const updated = await removeCustomTrigger(id);
+    setCustomTriggers(updated);
+    if (trigger === id) setTrigger('');
+  };
+
+  const handleHideDefault = async (id) => {
+    const updated = await hideTrigger(id);
+    setHiddenTriggers(updated);
+    if (trigger === id) setTrigger('');
+  };
+
+  const handleUnhideDefault = async (id) => {
+    const updated = await unhideTrigger(id);
+    setHiddenTriggers(updated);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+
+    let createdAt = null;
+    if (useCustomDate && customDate) {
+      const time = customTime || '12:00';
+      createdAt = new Date(`${customDate}T${time}`).toISOString();
+    }
+
+    const finalTrigger = trigger === 'other' && customOtherText.trim()
+      ? 'custom_' + customOtherText.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')
+      : (trigger || 'other');
+
+    const triggerLabel = trigger === 'other' && customOtherText.trim()
+      ? customOtherText.trim()
+      : null;
+
+    await addCry({
+      intensity,
+      trigger: finalTrigger,
+      triggerLabel,
+      triggerNote,
+      duration: duration || 'minutes',
+      moodAfter: moodAfter || 'neutral',
+      location,
+      visibility,
+      photoFile: photoFile || null,
+      ...(createdAt ? { createdAt } : {}),
+    });
+
+    setSubmitted(true);
+    setTimeout(() => router.push('/feed'), 1000);
+  };
+
+  if (submitted) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 animate-fade-in">
+        <span className="text-6xl mb-4">💧</span>
+        <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-200 mb-2">Logged!</h2>
+        <p className="text-slate-500">Thanks for sharing. You&apos;re not alone.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {/* Visibility */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Who can see this?</label>
+        <div className="flex gap-2">
+          {VISIBILITY_OPTIONS.map(v => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setVisibility(v.id)}
+              className={`flex-1 px-3 py-2.5 rounded-xl text-sm text-center transition-all ${
+                visibility === v.id
+                  ? v.id === 'private' ? 'bg-slate-700 text-white shadow-sm'
+                    : v.id === 'friends' ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {v.emoji}<br />{v.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-400 mt-1.5 text-center">
+          {VISIBILITY_OPTIONS.find(v => v.id === visibility)?.desc}
+        </p>
+      </div>
+
+      {/* When */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">When?</label>
+          <button
+            type="button"
+            onClick={() => setUseCustomDate(!useCustomDate)}
+            className="text-xs text-indigo-500 hover:text-indigo-700 transition-colors"
+          >
+            {useCustomDate ? 'Use current time' : 'Log a past cry'}
+          </button>
+        </div>
+        {useCustomDate && (
+          <div className="flex gap-2">
+            <input
+              type="date"
+              value={customDate}
+              onChange={e => setCustomDate(e.target.value)}
+              max={new Date().toISOString().split('T')[0]}
+              className="flex-1 px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+            <input
+              type="time"
+              value={customTime}
+              onChange={e => setCustomTime(e.target.value)}
+              className="px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Intensity */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+          How intense? <span className="text-indigo-500">{INTENSITY_LABELS[intensity]}</span>
+        </label>
+        <div className="flex justify-between gap-2">
+          {[1, 2, 3, 4, 5].map(level => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => setIntensity(level)}
+              className={`flex-1 py-3 rounded-xl text-2xl transition-all ${
+                intensity >= level
+                  ? 'bg-indigo-100 dark:bg-indigo-900/50 scale-105 shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-700 opacity-40 hover:opacity-70'
+              }`}
+            >
+              💧
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Trigger */}
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">What triggered it?</label>
+          <button
+            type="button"
+            onClick={() => setShowManageTriggers(!showManageTriggers)}
+            className="text-xs text-indigo-500 hover:text-indigo-700 transition-colors"
+          >
+            {showManageTriggers ? 'Done editing' : 'Edit triggers'}
+          </button>
+        </div>
+
+        {showManageTriggers && (
+          <div className="mb-4 p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-200 dark:border-slate-600 space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newTriggerName}
+                onChange={e => setNewTriggerName(e.target.value.replace(/[^a-zA-Z0-9 ]/g, ''))}
+                placeholder="New trigger name..."
+                maxLength={20}
+                className="flex-1 px-3 py-2 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
+              />
+              <button
+                type="button"
+                onClick={handleAddCustomTrigger}
+                disabled={!newTriggerName.trim()}
+                className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-medium hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+              >
+                + Add
+              </button>
+            </div>
+
+            {customTriggers.length > 0 && (
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Your custom triggers:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {customTriggers.map(t => (
+                    <span key={t.id} className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 rounded-full text-xs">
+                      🏷️ {t.label}
+                      <button type="button" onClick={() => handleRemoveCustomTrigger(t.id)} className="ml-0.5 text-indigo-400 hover:text-red-500">×</button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Default triggers (tap to hide/show):</p>
+              <div className="flex flex-wrap gap-1.5">
+                {DEFAULT_TRIGGERS.filter(t => t.id !== 'other').map(t => {
+                  const isHidden = hiddenTriggers.includes(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => isHidden ? handleUnhideDefault(t.id) : handleHideDefault(t.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs transition-all ${
+                        isHidden
+                          ? 'bg-slate-200 dark:bg-slate-600 text-slate-400 line-through'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t.emoji} {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {allTriggers.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTrigger(t.id)}
+              className={`px-3 py-2 rounded-xl text-sm transition-all ${
+                trigger === t.id
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {t.emoji} {t.label}
+            </button>
+          ))}
+        </div>
+
+        {trigger === 'other' && (
+          <input
+            type="text"
+            value={customOtherText}
+            onChange={e => setCustomOtherText(e.target.value.replace(/[^a-zA-Z0-9 ]/g, ''))}
+            placeholder="Type what triggered it..."
+            maxLength={30}
+            className="w-full mt-2 px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          />
+        )}
+      </div>
+
+      {/* Note */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tell us more (optional)</label>
+        <textarea
+          value={triggerNote}
+          onChange={e => setTriggerNote(e.target.value)}
+          placeholder="What happened? How did it feel?"
+          rows={3}
+          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 resize-none"
+        />
+      </div>
+
+      {/* Photo */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Add a photo (optional)</label>
+        {photoPreview ? (
+          <div className="relative">
+            <img src={photoPreview} alt="Preview" className="w-full h-48 object-cover rounded-xl" />
+            <button
+              type="button"
+              onClick={removePhoto}
+              className="absolute top-2 right-2 w-8 h-8 bg-black/60 text-white rounded-full flex items-center justify-center text-sm hover:bg-black/80 transition-colors"
+            >
+              &times;
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full py-8 border-2 border-dashed border-slate-200 dark:border-slate-600 rounded-xl text-slate-400 hover:border-indigo-300 hover:text-indigo-500 transition-colors flex flex-col items-center gap-1"
+          >
+            <span className="text-2xl">📷</span>
+            <span className="text-sm">Tap to add a photo</span>
+          </button>
+        )}
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+      </div>
+
+      {/* Duration */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">How long?</label>
+        <div className="flex gap-2">
+          {DURATIONS.map(d => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setDuration(d.id)}
+              className={`flex-1 px-3 py-2.5 rounded-xl text-sm text-center transition-all ${
+                duration === d.id
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {d.emoji}<br />{d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Mood After */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">How do you feel now?</label>
+        <div className="flex gap-2">
+          {MOODS_AFTER.map(m => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setMoodAfter(m.id)}
+              className={`flex-1 px-3 py-2.5 rounded-xl text-sm text-center transition-all ${
+                moodAfter === m.id
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {m.emoji}<br />{m.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Location */}
+      <div>
+        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Where? (optional)</label>
+        <input
+          type="text"
+          value={location}
+          onChange={e => setLocation(e.target.value)}
+          placeholder="couch, car, shower..."
+          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        />
+      </div>
+
+      {/* Submit */}
+      <button
+        type="submit"
+        disabled={submitting}
+        className="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold rounded-xl shadow-lg shadow-indigo-200 hover:shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all text-lg disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {submitting ? 'Saving...' : '💧 Log My Cry'}
+      </button>
+    </form>
+  );
+}

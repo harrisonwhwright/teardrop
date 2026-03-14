@@ -1,0 +1,465 @@
+import { getSupabase } from './supabase';
+
+// ---- Helper: get current auth user ID ----
+async function getAuthUserId() {
+  const { data: { user } } = await getSupabase().auth.getUser();
+  return user?.id ?? null;
+}
+
+// ---- USER / PROFILE ----
+
+export async function getUser() {
+  const userId = await getAuthUserId();
+  if (!userId) return null;
+  const { data } = await getSupabase()
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    emoji: data.emoji,
+    friendCode: data.friend_code,
+    createdAt: data.created_at,
+  };
+}
+
+export async function saveUser(updates) {
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase()
+    .from('profiles')
+    .update({ name: updates.name, emoji: updates.emoji })
+    .eq('id', userId);
+}
+
+export async function clearUser() {
+  await getSupabase().auth.signOut();
+}
+
+// ---- CRIES ----
+
+function mapCryFromDb(row) {
+  return {
+    id: row.id,
+    userName: row.profiles?.name ?? 'Unknown',
+    userEmoji: row.profiles?.emoji ?? '😢',
+    userFriendCode: row.profiles?.friend_code ?? '',
+    userId: row.user_id,
+    intensity: row.intensity,
+    trigger: row.trigger,
+    triggerLabel: row.trigger_label,
+    triggerNote: row.trigger_note,
+    duration: row.duration,
+    moodAfter: row.mood_after,
+    location: row.location,
+    visibility: row.visibility,
+    photo: row.photo_url,
+    hugs: row.hug_count || 0,
+    createdAt: row.created_at,
+  };
+}
+
+export async function getCries() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  // RLS handles visibility — this returns all cries the user is allowed to see
+  const { data } = await getSupabase()
+    .from('cries')
+    .select('*, profiles(name, emoji, friend_code)')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  return (data || []).map(mapCryFromDb);
+}
+
+export async function getMyCries() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('cries')
+    .select('*, profiles(name, emoji, friend_code)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  return (data || []).map(mapCryFromDb);
+}
+
+export async function addCry(cry) {
+  const userId = await getAuthUserId();
+  if (!userId) return null;
+  const supabase = getSupabase();
+
+  let photoUrl = null;
+  if (cry.photoFile) {
+    const ext = cry.photoFile.name?.split('.').pop() || 'jpg';
+    const filename = `${userId}/${Date.now()}.${ext}`;
+    const { data: uploadData } = await supabase.storage
+      .from('cry-photos')
+      .upload(filename, cry.photoFile, { contentType: cry.photoFile.type });
+    if (uploadData) {
+      const { data: urlData } = supabase.storage
+        .from('cry-photos')
+        .getPublicUrl(uploadData.path);
+      photoUrl = urlData.publicUrl;
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('cries')
+    .insert({
+      user_id: userId,
+      intensity: cry.intensity,
+      trigger: cry.trigger || null,
+      trigger_label: cry.triggerLabel || null,
+      trigger_note: cry.triggerNote || null,
+      duration: cry.duration || 'minutes',
+      mood_after: cry.moodAfter || 'neutral',
+      location: cry.location || null,
+      visibility: cry.visibility || 'friends',
+      photo_url: photoUrl,
+      created_at: cry.createdAt || new Date().toISOString(),
+    })
+    .select('*, profiles(name, emoji, friend_code)')
+    .single();
+
+  if (error) {
+    console.error('Error adding cry:', error);
+    return null;
+  }
+  return data ? mapCryFromDb(data) : null;
+}
+
+export async function deleteCry(id) {
+  await getSupabase().from('cries').delete().eq('id', id);
+}
+
+// ---- HUGS ----
+
+export async function getHugs() {
+  const userId = await getAuthUserId();
+  if (!userId) return {};
+  const { data } = await getSupabase()
+    .from('hugs')
+    .select('cry_id')
+    .eq('user_id', userId);
+  const map = {};
+  (data || []).forEach(h => { map[h.cry_id] = true; });
+  return map;
+}
+
+export async function toggleHug(cryId) {
+  const userId = await getAuthUserId();
+  if (!userId) return {};
+  const supabase = getSupabase();
+
+  const { data: existing } = await supabase
+    .from('hugs')
+    .select('cry_id')
+    .eq('user_id', userId)
+    .eq('cry_id', cryId)
+    .maybeSingle();
+
+  if (existing) {
+    await supabase.from('hugs').delete()
+      .eq('user_id', userId)
+      .eq('cry_id', cryId);
+  } else {
+    await supabase.from('hugs').insert({ user_id: userId, cry_id: cryId });
+  }
+
+  return getHugs();
+}
+
+// ---- FRIENDS ----
+
+export async function getFriends() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('friendships')
+    .select('*, requester:profiles!friendships_requester_id_fkey(*), addressee:profiles!friendships_addressee_id_fkey(*)')
+    .eq('status', 'accepted')
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+  return (data || []).map(f => {
+    const friend = f.requester_id === userId ? f.addressee : f.requester;
+    return {
+      friendCode: friend.friend_code,
+      name: friend.name,
+      emoji: friend.emoji,
+      addedAt: f.created_at,
+      status: 'accepted',
+    };
+  });
+}
+
+export async function removeFriend(friendCode) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const supabase = getSupabase();
+
+  const { data: friendProfile } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('friend_code', friendCode)
+    .single();
+
+  if (friendProfile) {
+    await supabase.from('friendships').delete()
+      .or(`and(requester_id.eq.${userId},addressee_id.eq.${friendProfile.id}),and(requester_id.eq.${friendProfile.id},addressee_id.eq.${userId})`);
+  }
+
+  return getFriends();
+}
+
+export async function isFriend(friendCode) {
+  const friends = await getFriends();
+  return friends.some(f => f.friendCode === friendCode);
+}
+
+// ---- FRIEND REQUESTS ----
+
+export async function getFriendRequests() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('friendships')
+    .select('*, requester:profiles!friendships_requester_id_fkey(*), addressee:profiles!friendships_addressee_id_fkey(*)')
+    .eq('status', 'pending')
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+  return (data || []).map(f => {
+    const isIncoming = f.addressee_id === userId;
+    const other = isIncoming ? f.requester : f.addressee;
+    return {
+      id: f.id,
+      friendCode: other.friend_code,
+      name: other.name,
+      emoji: other.emoji,
+      direction: isIncoming ? 'incoming' : 'outgoing',
+      status: 'pending',
+      sentAt: f.created_at,
+    };
+  });
+}
+
+export async function sendFriendRequest(friendCode) {
+  const userId = await getAuthUserId();
+  if (!userId) return { requests: [], error: 'Not logged in' };
+  const supabase = getSupabase();
+
+  // Look up addressee by friend code
+  const { data: addressee } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('friend_code', friendCode)
+    .single();
+
+  if (!addressee) return { requests: await getFriendRequests(), error: 'No user found with that code' };
+  if (addressee.id === userId) return { requests: await getFriendRequests(), error: "That's your own code!" };
+
+  // Check if friendship already exists
+  const { data: existing } = await supabase
+    .from('friendships')
+    .select('id, status')
+    .or(`and(requester_id.eq.${userId},addressee_id.eq.${addressee.id}),and(requester_id.eq.${addressee.id},addressee_id.eq.${userId})`)
+    .maybeSingle();
+
+  if (existing) {
+    if (existing.status === 'accepted') return { requests: await getFriendRequests(), error: 'Already friends!' };
+    return { requests: await getFriendRequests(), error: 'Request already exists!' };
+  }
+
+  const { error } = await supabase.from('friendships').insert({
+    requester_id: userId,
+    addressee_id: addressee.id,
+    status: 'pending',
+  });
+
+  if (error) return { requests: await getFriendRequests(), error: error.message };
+  return { requests: await getFriendRequests(), error: null };
+}
+
+export async function acceptFriendRequest(friendCode) {
+  const userId = await getAuthUserId();
+  if (!userId) return { friends: [], requests: [] };
+  const supabase = getSupabase();
+
+  const { data: requester } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('friend_code', friendCode)
+    .single();
+
+  if (requester) {
+    await supabase.from('friendships')
+      .update({ status: 'accepted' })
+      .eq('requester_id', requester.id)
+      .eq('addressee_id', userId);
+  }
+
+  return { friends: await getFriends(), requests: await getFriendRequests() };
+}
+
+export async function declineFriendRequest(friendCode) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const supabase = getSupabase();
+
+  const { data: requester } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('friend_code', friendCode)
+    .single();
+
+  if (requester) {
+    await supabase.from('friendships').delete()
+      .eq('requester_id', requester.id)
+      .eq('addressee_id', userId);
+  }
+
+  return getFriendRequests();
+}
+
+export async function cancelFriendRequest(friendCode) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const supabase = getSupabase();
+
+  const { data: addressee } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('friend_code', friendCode)
+    .single();
+
+  if (addressee) {
+    await supabase.from('friendships').delete()
+      .eq('requester_id', userId)
+      .eq('addressee_id', addressee.id);
+  }
+
+  return getFriendRequests();
+}
+
+// ---- COMMENTS ----
+
+export async function getComments(cryId) {
+  const { data } = await getSupabase()
+    .from('comments')
+    .select('*, profiles(name, emoji)')
+    .eq('cry_id', cryId)
+    .order('created_at', { ascending: true });
+  return (data || []).map(c => ({
+    id: c.id,
+    userName: c.profiles?.name ?? 'Unknown',
+    userEmoji: c.profiles?.emoji ?? '😢',
+    text: c.text,
+    createdAt: c.created_at,
+  }));
+}
+
+export async function addComment(cryId, comment) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  await getSupabase().from('comments').insert({
+    cry_id: cryId,
+    user_id: userId,
+    text: comment.text,
+  });
+  return getComments(cryId);
+}
+
+// ---- CUSTOM TRIGGERS ----
+
+export async function getCustomTriggers() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('custom_triggers')
+    .select('*')
+    .eq('user_id', userId);
+  return (data || []).map(t => ({
+    id: t.trigger_key,
+    label: t.label,
+    emoji: t.emoji,
+    custom: true,
+  }));
+}
+
+export async function addCustomTrigger(label) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const triggerKey = label.toLowerCase().replace(/[^a-z0-9]/g, '_');
+  await getSupabase().from('custom_triggers').upsert({
+    user_id: userId,
+    label,
+    emoji: '🏷️',
+    trigger_key: triggerKey,
+  }, { onConflict: 'user_id,trigger_key' });
+  return getCustomTriggers();
+}
+
+export async function removeCustomTrigger(id) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  await getSupabase().from('custom_triggers').delete()
+    .eq('user_id', userId)
+    .eq('trigger_key', id);
+  return getCustomTriggers();
+}
+
+// ---- HIDDEN TRIGGERS ----
+
+export async function getHiddenTriggers() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('hidden_triggers')
+    .select('trigger_id')
+    .eq('user_id', userId);
+  return (data || []).map(h => h.trigger_id);
+}
+
+export async function hideTrigger(id) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  await getSupabase().from('hidden_triggers')
+    .upsert({ user_id: userId, trigger_id: id });
+  return getHiddenTriggers();
+}
+
+export async function unhideTrigger(id) {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  await getSupabase().from('hidden_triggers').delete()
+    .eq('user_id', userId)
+    .eq('trigger_id', id);
+  return getHiddenTriggers();
+}
+
+// ---- SETTINGS ----
+
+export async function getSettings() {
+  const userId = await getAuthUserId();
+  if (!userId) return { darkMode: false };
+  const { data } = await getSupabase()
+    .from('user_settings')
+    .select('*')
+    .eq('user_id', userId)
+    .single();
+  return { darkMode: data?.dark_mode ?? false };
+}
+
+export async function saveSettings(settings) {
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase()
+    .from('user_settings')
+    .update({ dark_mode: settings.darkMode })
+    .eq('user_id', userId);
+}
+
+// ---- CLEAR ALL / SIGN OUT ----
+
+export async function clearAllData() {
+  await getSupabase().auth.signOut();
+}
