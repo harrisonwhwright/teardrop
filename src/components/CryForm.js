@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { addCry, getUser, getCustomTriggers, addCustomTrigger, removeCustomTrigger, getHiddenTriggers, hideTrigger, unhideTrigger } from '@/lib/storage';
 import { DEFAULT_TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
 import { compressImage } from '@/lib/imageCompress';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { toast } from 'sonner';
 
 export default function CryForm() {
   const router = useRouter();
@@ -39,6 +40,18 @@ export default function CryForm() {
     }
     loadTriggers();
   }, []);
+
+  // Warn before navigating away with unsaved data
+  const hasUnsavedData = trigger || triggerNote || photoFile || location || duration || moodAfter;
+  useEffect(() => {
+    if (!hasUnsavedData || submitted) return;
+    const handler = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [hasUnsavedData, submitted]);
 
   const visibleDefaults = DEFAULT_TRIGGERS.filter(t => t.id !== 'other' && !hiddenTriggers.includes(t.id));
   const allTriggers = [...visibleDefaults, ...customTriggers, DEFAULT_TRIGGERS.find(t => t.id === 'other')];
@@ -110,7 +123,7 @@ export default function CryForm() {
       ? customOtherText.trim()
       : null;
 
-    await addCry({
+    const result = await addCry({
       intensity,
       trigger: finalTrigger,
       triggerLabel,
@@ -122,6 +135,14 @@ export default function CryForm() {
       photoFile: photoFile || null,
       ...(createdAt ? { createdAt } : {}),
     });
+
+    if (result) {
+      toast.success('Cry logged! 💧');
+    } else {
+      toast.error('Failed to save. Please try again.');
+      setSubmitting(false);
+      return;
+    }
 
     setSubmitted(true);
     setTimeout(() => router.push('/feed'), 1000);

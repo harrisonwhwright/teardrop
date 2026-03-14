@@ -73,6 +73,35 @@ function TimeOfDayChart({ cries }) {
   return <BarChart data={counts} colorClass="bg-purple-500" />;
 }
 
+function TrendCard({ label, current, previous, emoji, suffix = '' }) {
+  if (previous === 0 && current === 0) return null;
+  const diff = previous > 0 ? Math.round(((current - previous) / previous) * 100) : current > 0 ? 100 : 0;
+  const isUp = diff > 0;
+  const isDown = diff < 0;
+
+  return (
+    <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-lg">{emoji}</span>
+        {diff !== 0 && (
+          <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${
+            isUp ? 'bg-red-50 dark:bg-red-900/30 text-red-500' : 'bg-green-50 dark:bg-green-900/30 text-green-500'
+          }`}>
+            {isUp ? '↑' : '↓'} {Math.abs(diff)}%
+          </span>
+        )}
+      </div>
+      <p className="text-xl font-bold text-slate-800 dark:text-slate-200">{current}{suffix}</p>
+      <p className="text-[10px] text-slate-400">{label}</p>
+      {previous > 0 && (
+        <p className="text-[10px] text-slate-400 mt-0.5">
+          vs {previous}{suffix} prev period
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function InsightsPage() {
   const router = useRouter();
   const [cries, setCries] = useState([]);
@@ -98,13 +127,24 @@ export default function InsightsPage() {
   );
 
   const now = Date.now();
+  const getWindowMs = (range) => {
+    if (range === '7d') return 7 * 86400000;
+    if (range === '30d') return 30 * 86400000;
+    if (range === '90d') return 90 * 86400000;
+    return Infinity;
+  };
+
+  const windowMs = getWindowMs(timeRange);
   const filteredCries = cries.filter(c => {
     if (timeRange === 'all') return true;
+    return now - new Date(c.createdAt).getTime() < windowMs;
+  });
+
+  // Previous period for comparison
+  const previousCries = cries.filter(c => {
     const age = now - new Date(c.createdAt).getTime();
-    if (timeRange === '7d') return age < 7 * 86400000;
-    if (timeRange === '30d') return age < 30 * 86400000;
-    if (timeRange === '90d') return age < 90 * 86400000;
-    return true;
+    if (timeRange === 'all') return false;
+    return age >= windowMs && age < windowMs * 2;
   });
 
   const triggerCounts = {};
@@ -139,9 +179,23 @@ export default function InsightsPage() {
   const avgIntensity = filteredCries.length > 0
     ? (filteredCries.reduce((s, c) => s + c.intensity, 0) / filteredCries.length).toFixed(1)
     : '0';
+  const prevAvgIntensity = previousCries.length > 0
+    ? parseFloat((previousCries.reduce((s, c) => s + c.intensity, 0) / previousCries.length).toFixed(1))
+    : 0;
   const topTrigger = triggerData[0];
   const photoCount = filteredCries.filter(c => c.photo).length;
   const photoPct = filteredCries.length > 0 ? Math.round((photoCount / filteredCries.length) * 100) : 0;
+
+  // Longest cry-free streak
+  const cryDays = new Set(filteredCries.map(c => new Date(c.createdAt).toISOString().split('T')[0]));
+  let longestGap = 0;
+  if (filteredCries.length > 1) {
+    const sorted = [...cryDays].sort();
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = Math.floor((new Date(sorted[i]) - new Date(sorted[i - 1])) / 86400000);
+      longestGap = Math.max(longestGap, gap - 1);
+    }
+  }
 
   const ranges = [
     { id: 'all', label: 'All Time' },
@@ -179,18 +233,61 @@ export default function InsightsPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
-                <p className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{filteredCries.length}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Total Cries</p>
+            {/* Trend comparison cards */}
+            {timeRange !== 'all' && previousCries.length > 0 ? (
+              <div className="grid grid-cols-3 gap-3">
+                <TrendCard
+                  label="Total Cries"
+                  current={filteredCries.length}
+                  previous={previousCries.length}
+                  emoji="💧"
+                />
+                <TrendCard
+                  label="Avg Intensity"
+                  current={parseFloat(avgIntensity)}
+                  previous={prevAvgIntensity}
+                  emoji="📊"
+                />
+                <TrendCard
+                  label="With Photos"
+                  current={photoPct}
+                  previous={previousCries.length > 0 ? Math.round((previousCries.filter(c => c.photo).length / previousCries.length) * 100) : 0}
+                  emoji="📷"
+                  suffix="%"
+                />
               </div>
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
-                <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">{avgIntensity}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Avg Intensity</p>
+            ) : (
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
+                  <p className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{filteredCries.length}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Total Cries</p>
+                </div>
+                <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
+                  <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">{avgIntensity}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Avg Intensity</p>
+                </div>
+                <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
+                  <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{photoPct}%</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">With Photos</p>
+                </div>
               </div>
-              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 text-center">
-                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{photoPct}%</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">With Photos</p>
+            )}
+
+            {/* Extra stats row */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center gap-3">
+                <span className="text-2xl">🌤️</span>
+                <div>
+                  <p className="text-lg font-bold text-slate-800 dark:text-slate-200">{longestGap}d</p>
+                  <p className="text-[10px] text-slate-400">Longest dry spell</p>
+                </div>
+              </div>
+              <div className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center gap-3">
+                <span className="text-2xl">📅</span>
+                <div>
+                  <p className="text-lg font-bold text-slate-800 dark:text-slate-200">{cryDays.size}</p>
+                  <p className="text-[10px] text-slate-400">Days with cries</p>
+                </div>
               </div>
             </div>
 

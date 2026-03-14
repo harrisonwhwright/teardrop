@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getUser, getNotifications, markNotificationsRead, deleteNotification } from '@/lib/storage';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
+import { toast } from 'sonner';
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
@@ -20,11 +21,17 @@ function timeAgo(dateStr) {
 }
 
 const TYPE_CONFIG = {
-  friend_request: { emoji: '👋', color: 'bg-blue-50 dark:bg-blue-900/30 border-blue-100 dark:border-blue-800', link: '/friends' },
-  friend_accepted: { emoji: '🤝', color: 'bg-green-50 dark:bg-green-900/30 border-green-100 dark:border-green-800', link: '/friends' },
-  hug: { emoji: '🤗', color: 'bg-pink-50 dark:bg-pink-900/30 border-pink-100 dark:border-pink-800', link: '/feed' },
-  comment: { emoji: '💬', color: 'bg-purple-50 dark:bg-purple-900/30 border-purple-100 dark:border-purple-800', link: '/feed' },
+  friend_request: { emoji: '👋', color: 'bg-blue-50 dark:bg-blue-900/30 border-blue-100 dark:border-blue-800' },
+  friend_accepted: { emoji: '🤝', color: 'bg-green-50 dark:bg-green-900/30 border-green-100 dark:border-green-800' },
+  hug: { emoji: '🤗', color: 'bg-pink-50 dark:bg-pink-900/30 border-pink-100 dark:border-pink-800' },
+  comment: { emoji: '💬', color: 'bg-purple-50 dark:bg-purple-900/30 border-purple-100 dark:border-purple-800' },
 };
+
+function getNotificationLink(notif) {
+  if (notif.type === 'friend_request' || notif.type === 'friend_accepted') return '/friends';
+  if ((notif.type === 'hug' || notif.type === 'comment') && notif.cryId) return `/cry/${notif.cryId}`;
+  return '/feed';
+}
 
 export default function NotificationsPage() {
   const router = useRouter();
@@ -46,11 +53,11 @@ export default function NotificationsPage() {
   const handleDelete = async (id) => {
     await deleteNotification(id);
     setNotifications(prev => prev.filter(n => n.id !== id));
+    toast.success('Notification removed');
   };
 
   const handleTap = (notif) => {
-    const config = TYPE_CONFIG[notif.type];
-    if (config?.link) router.push(config.link);
+    router.push(getNotificationLink(notif));
   };
 
   if (!ready) return null;

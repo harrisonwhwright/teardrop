@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /feed
+Disallow: /profile
+Disallow: /settings
+Disallow: /friends
+Disallow: /insights
+Disallow: /notifications
+Disallow: /log
+Disallow: /auth
+
+Sitemap: https://teardrop-pi.vercel.app/sitemap.xml

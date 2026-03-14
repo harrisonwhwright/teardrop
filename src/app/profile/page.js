@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getMyCries, getUser, getFriends } from '@/lib/storage';
+import { getMyCries, getUser, getFriends, saveUser } from '@/lib/storage';
 import { calculateStats, getCryCalendarData, TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
 import StatsPanel from '@/components/StatsPanel';
 import CryCalendar from '@/components/CryCalendar';
@@ -11,6 +11,9 @@ import PageHeader from '@/components/PageHeader';
 import { getUnlockedAchievements, getLockedAchievements } from '@/lib/achievements';
 import { ProfileSkeleton } from '@/components/Skeleton';
 import Link from 'next/link';
+import { toast } from 'sonner';
+
+const EMOJI_OPTIONS = ['😢', '🥺', '💧', '🌸', '🌙', '🦋', '🎭', '🌊', '🎵', '💜', '🌧️', '✨'];
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
@@ -116,6 +119,9 @@ export default function ProfilePage() {
   const [showAll, setShowAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [profileCopied, setProfileCopied] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmoji, setEditEmoji] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -177,11 +183,19 @@ export default function ProfilePage() {
 
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center gap-4">
-          <span className="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-3xl shadow-sm">
+          <span
+            onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); }}
+            className="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-3xl shadow-sm cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-all"
+          >
             {user.emoji}
           </span>
           <div>
-            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-200">{user.name}</h2>
+            <h2
+              onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); }}
+              className="text-xl font-bold text-slate-800 dark:text-slate-200 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            >
+              {user.name} <span className="text-xs text-slate-400 font-normal">✏️</span>
+            </h2>
             <p className="text-sm text-slate-400">
               Member since {new Date(user.createdAt).toLocaleDateString()}
             </p>
@@ -195,6 +209,7 @@ export default function ProfilePage() {
                   const text = `💧 Add me on Teardrop!\nFriend Code: ${user.friendCode}\n${window.location.origin}/add/${user.friendCode}`;
                   await navigator.clipboard.writeText(text);
                   setProfileCopied(true);
+                  toast.success('Profile link copied!');
                   setTimeout(() => setProfileCopied(false), 2000);
                 }}
                 className="text-xs px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-800/50 transition-colors"
@@ -204,6 +219,56 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+
+        {/* Inline Profile Editor */}
+        {editingProfile && (
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-indigo-200 dark:border-indigo-800 space-y-3">
+            <input
+              type="text"
+              value={editName}
+              onChange={e => setEditName(e.target.value)}
+              placeholder="Display name"
+              maxLength={50}
+              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200"
+            />
+            <div className="grid grid-cols-6 gap-2">
+              {EMOJI_OPTIONS.map(e => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => setEditEmoji(e)}
+                  className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all ${
+                    editEmoji === e
+                      ? 'bg-indigo-100 dark:bg-indigo-900 ring-2 ring-indigo-400 scale-110'
+                      : 'bg-slate-50 dark:bg-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setEditingProfile(false)}
+                className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (!editName.trim()) return;
+                  await saveUser({ name: editName.trim(), emoji: editEmoji });
+                  setUser(prev => ({ ...prev, name: editName.trim(), emoji: editEmoji }));
+                  setEditingProfile(false);
+                  toast.success('Profile updated!');
+                }}
+                className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        )}
 
         <StatsPanel stats={stats} />
         <CryCalendar calendarData={calendarData} />

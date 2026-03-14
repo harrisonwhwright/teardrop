@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment, getUser } from '@/lib/storage';
+import { getComments, addComment } from '@/lib/storage';
 import ConfirmDialog from './ConfirmDialog';
+import { toast } from 'sonner';
 
 const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://teardrop-pi.vercel.app';
 
@@ -33,12 +35,13 @@ function IntensityDrops({ level }) {
 }
 
 export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete }) {
+  const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [shared, setShared] = useState(false);
+  const [hugAnimating, setHugAnimating] = useState(false);
 
   const triggerMatch = TRIGGERS.find(t => t.id === cry.trigger);
   const trigger = triggerMatch || (cry.triggerLabel ? { id: cry.trigger, label: cry.triggerLabel, emoji: '🏷️' } : (cry.trigger ? { id: cry.trigger, label: cry.trigger.replace(/^custom_/, '').replace(/_/g, ' '), emoji: '🏷️' } : null));
@@ -59,16 +62,24 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     e.preventDefault();
     e.stopPropagation();
     if (!commentText.trim()) return;
-    const updated = await addComment(cry.id, {
-      text: commentText.trim(),
-    });
+    const updated = await addComment(cry.id, { text: commentText.trim() });
     setComments(updated);
     setCommentText('');
+    toast.success('Comment added');
   };
 
   const handleDelete = () => {
     setShowDeleteConfirm(false);
     onDelete?.(cry.id);
+    toast.success('Cry deleted');
+  };
+
+  const handleHug = (e) => {
+    e.stopPropagation();
+    setHugAnimating(true);
+    setTimeout(() => setHugAnimating(false), 600);
+    onHug?.(cry.id);
+    if (!hugged) toast('🤗 Hug sent!', { duration: 1500 });
   };
 
   const handleShare = async (e) => {
@@ -76,7 +87,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     const triggerText = trigger ? `${trigger.emoji} ${trigger.label}` : '';
     const lines = [
       `💧 ${cry.userName} cried on Teardrop`,
-      `Intensity: ${'💧'.repeat(cry.intensity)}${' ·'.repeat(0)} ${INTENSITY_LABELS[cry.intensity]}`,
+      `Intensity: ${'💧'.repeat(cry.intensity)} ${INTENSITY_LABELS[cry.intensity]}`,
       triggerText ? `Trigger: ${triggerText}` : '',
       cry.triggerNote ? `"${cry.triggerNote.slice(0, 80)}${cry.triggerNote.length > 80 ? '...' : ''}"` : '',
       '',
@@ -85,10 +96,16 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
 
     try {
       await navigator.clipboard.writeText(lines);
-      setShared(true);
-      setTimeout(() => setShared(false), 2000);
+      toast.success('Copied to clipboard!');
     } catch {
-      // Fallback for older browsers
+      toast.error('Failed to copy');
+    }
+  };
+
+  const handleUserClick = (e) => {
+    e.stopPropagation();
+    if (!isOwn && cry.userFriendCode) {
+      router.push(`/user/${cry.userFriendCode}`);
     }
   };
 
@@ -102,12 +119,20 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
           {/* Header */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <span className="w-9 h-9 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg">
+              <span
+                onClick={handleUserClick}
+                className={`w-9 h-9 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg ${!isOwn ? 'cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-all' : ''}`}
+              >
                 {cry.userEmoji || '😢'}
               </span>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">{cry.userName}</p>
+                  <p
+                    onClick={handleUserClick}
+                    className={`font-semibold text-sm text-slate-800 dark:text-slate-200 ${!isOwn ? 'cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors' : ''}`}
+                  >
+                    {cry.userName}
+                  </p>
                   {visibilityInfo && (
                     <span
                       className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
@@ -152,7 +177,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
 
         {/* Photo */}
         {cry.photo && (
-          <img src={cry.photo} alt="" className="w-full object-contain max-h-96 bg-slate-50 dark:bg-slate-900" />
+          <img src={cry.photo} alt="Cry photo" className="w-full object-contain max-h-96 bg-slate-50 dark:bg-slate-900" />
         )}
 
         <div className="px-4 pb-4">
@@ -178,14 +203,18 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
           {/* Actions */}
           <div className="flex items-center gap-2 pt-2 border-t border-slate-50 dark:border-slate-700">
             <button
-              onClick={e => { e.stopPropagation(); onHug?.(cry.id); }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all ${
+              onClick={handleHug}
+              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all ${
                 hugged
                   ? 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-400'
                   : 'bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-pink-50 hover:text-pink-500'
               }`}
             >
-              🤗 <span>{hugCount + (hugged ? 1 : 0)}</span>
+              <span className={hugAnimating ? 'animate-bounce' : ''}>🤗</span>
+              <span>{hugCount + (hugged ? 1 : 0)}</span>
+              {hugAnimating && (
+                <span className="absolute -top-2 -right-1 text-lg animate-ping">💗</span>
+              )}
             </button>
             <button
               onClick={toggleComments}
@@ -196,10 +225,16 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
             {isOwn && (
               <>
                 <button
+                  onClick={(e) => { e.stopPropagation(); router.push(`/cry/${cry.id}/edit`); }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-sm text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/50 hover:text-indigo-500 transition-all"
+                >
+                  ✏️
+                </button>
+                <button
                   onClick={handleShare}
                   className="ml-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full text-sm text-slate-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/50 hover:text-indigo-500 transition-all"
                 >
-                  {shared ? '✓ Copied' : '🔗 Share'}
+                  🔗 Share
                 </button>
                 <button
                   onClick={e => { e.stopPropagation(); setShowDeleteConfirm(true); }}

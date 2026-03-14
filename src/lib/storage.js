@@ -138,8 +138,122 @@ export async function addCry(cry) {
   return data ? mapCryFromDb(data) : null;
 }
 
+export async function getCry(id) {
+  const { data, error } = await getSupabase()
+    .from('cries')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .eq('id', id)
+    .single();
+  if (error || !data) return null;
+  return mapCryFromDb(data);
+}
+
+export async function updateCry(id, updates) {
+  const userId = await getAuthUserId();
+  if (!userId) return null;
+  const payload = {};
+  if (updates.intensity !== undefined) payload.intensity = validateIntensity(updates.intensity);
+  if (updates.trigger !== undefined) payload.trigger = updates.trigger;
+  if (updates.triggerLabel !== undefined) payload.trigger_label = updates.triggerLabel ? sanitizeText(updates.triggerLabel, 100) : null;
+  if (updates.triggerNote !== undefined) payload.trigger_note = updates.triggerNote ? sanitizeText(updates.triggerNote, 1000) : null;
+  if (updates.duration !== undefined) payload.duration = updates.duration;
+  if (updates.moodAfter !== undefined) payload.mood_after = updates.moodAfter;
+  if (updates.location !== undefined) payload.location = updates.location ? sanitizeLocation(updates.location) : null;
+  if (updates.visibility !== undefined) payload.visibility = ['public', 'friends', 'private'].includes(updates.visibility) ? updates.visibility : 'friends';
+
+  const { data, error } = await getSupabase()
+    .from('cries')
+    .update(payload)
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .single();
+  if (error) { console.error('[updateCry] error:', error); return null; }
+  return data ? mapCryFromDb(data) : null;
+}
+
 export async function deleteCry(id) {
   await getSupabase().from('cries').delete().eq('id', id);
+}
+
+// ---- REPORTS / BLOCKS ----
+
+export async function reportUser(reportedUserId, reason) {
+  const userId = await getAuthUserId();
+  if (!userId) return { error: 'Not logged in' };
+  const { error } = await getSupabase().from('reports').insert({
+    reporter_id: userId,
+    reported_user_id: reportedUserId,
+    reason: sanitizeText(reason, 500),
+  });
+  if (error) return { error: error.message };
+  return { error: null };
+}
+
+export async function blockUser(blockedUserId) {
+  const userId = await getAuthUserId();
+  if (!userId) return { error: 'Not logged in' };
+  const { error } = await getSupabase().from('blocks').insert({
+    blocker_id: userId,
+    blocked_id: blockedUserId,
+  });
+  if (error) return { error: error.message };
+  // Also remove friendship if it exists
+  await getSupabase().from('friendships').delete()
+    .or(`and(requester_id.eq.${userId},addressee_id.eq.${blockedUserId}),and(requester_id.eq.${blockedUserId},addressee_id.eq.${userId})`);
+  return { error: null };
+}
+
+export async function getBlockedUsers() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('blocks')
+    .select('blocked_id, profiles!blocks_blocked_id_fkey(name, emoji, friend_code)')
+    .eq('blocker_id', userId);
+  return (data || []).map(b => ({
+    id: b.blocked_id,
+    name: b.profiles?.name ?? 'Unknown',
+    emoji: b.profiles?.emoji ?? '😢',
+    friendCode: b.profiles?.friend_code ?? '',
+  }));
+}
+
+export async function unblockUser(blockedUserId) {
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase().from('blocks').delete()
+    .eq('blocker_id', userId)
+    .eq('blocked_id', blockedUserId);
+}
+
+// ---- USER PROFILES (view others) ----
+
+export async function getProfileByFriendCode(friendCode) {
+  const { data } = await getSupabase()
+    .from('profiles')
+    .select('id, name, emoji, friend_code, created_at')
+    .eq('friend_code', friendCode)
+    .single();
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    emoji: data.emoji,
+    friendCode: data.friend_code,
+    createdAt: data.created_at,
+  };
+}
+
+export async function getUserCries(userId) {
+  const { data, error } = await getSupabase()
+    .from('cries')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) return [];
+  return (data || []).map(mapCryFromDb);
 }
 
 // ---- HUGS ----

@@ -6,6 +6,7 @@ import { getUser, saveUser, clearAllData, deleteAccount } from '@/lib/storage';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
+import { toast } from 'sonner';
 
 const EMOJI_OPTIONS = ['😢', '🥺', '💧', '🌸', '🌙', '🦋', '🎭', '🌊', '🎵', '💜', '🌧️', '✨'];
 
@@ -43,6 +44,7 @@ export default function SettingsPage() {
     await saveUser({ name: name.trim(), emoji });
     setUser(prev => ({ ...prev, name: name.trim(), emoji }));
     setSaved(true);
+    toast.success('Profile saved!');
     setTimeout(() => setSaved(false), 2000);
   };
 
@@ -64,7 +66,7 @@ export default function SettingsPage() {
       await deleteAccount();
       router.replace('/login');
     } catch {
-      alert('Failed to delete account. Please try again.');
+      toast.error('Failed to delete account. Please try again.');
     }
   };
 

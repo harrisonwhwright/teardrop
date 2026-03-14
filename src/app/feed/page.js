@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry } from '@/lib/storage';
+import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry, getMyCries } from '@/lib/storage';
+import { calculateStats } from '@/lib/stats';
 import CryCard from '@/components/CryCard';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
 import { FeedSkeleton } from '@/components/Skeleton';
+import { toast } from 'sonner';
 
 export default function FeedPage() {
   const router = useRouter();
@@ -19,17 +21,28 @@ export default function FeedPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [streakInfo, setStreakInfo] = useState(null);
   const PAGE_SIZE = 20;
+
+  const loadData = useCallback(async (showRefreshIndicator = false) => {
+    if (showRefreshIndicator) setRefreshing(true);
+    const cries = await getCries(PAGE_SIZE, 0);
+    setAllCries(cries);
+    setHasMore(cries.length === PAGE_SIZE);
+    setHugs(await getHugs());
+    if (showRefreshIndicator) {
+      setRefreshing(false);
+      toast.success('Feed refreshed', { duration: 1500 });
+    }
+  }, []);
 
   useEffect(() => {
     async function init() {
       const u = await getUser();
-      if (!u) {
-        router.replace('/login');
-        return;
-      }
+      if (!u) { router.replace('/login'); return; }
 
-      // Check for pending friend code from deep link (survives OAuth flow)
+      // Check for pending friend code from deep link
       let pendingCode = null;
       try { pendingCode = localStorage.getItem('pendingFriendCode'); } catch {}
       if (pendingCode) {
@@ -39,18 +52,40 @@ export default function FeedPage() {
       }
 
       setUser(u);
-
       const friends = await getFriends();
       setFriendCodes(new Set(friends.map(f => f.friendCode)));
+      await loadData();
 
-      const cries = await getCries(PAGE_SIZE, 0);
-      setAllCries(cries);
-      setHasMore(cries.length === PAGE_SIZE);
-      setHugs(await getHugs());
+      // Check streak status
+      const myCries = await getMyCries();
+      const stats = calculateStats(myCries);
+      const today = new Date().toISOString().split('T')[0];
+      const criedToday = myCries.some(c => new Date(c.createdAt).toISOString().split('T')[0] === today);
+      if (stats.streak > 0 && !criedToday) {
+        setStreakInfo({ streak: stats.streak, atRisk: true });
+      } else if (stats.streak > 0) {
+        setStreakInfo({ streak: stats.streak, atRisk: false });
+      }
+
       setLoaded(true);
     }
     init();
-  }, [router]);
+  }, [router, loadData]);
+
+  // Auto-refresh every 60 seconds when on friends/everyone tab
+  useEffect(() => {
+    if (!loaded || filter === 'mine') return;
+    const interval = setInterval(() => loadData(false), 60000);
+    return () => clearInterval(interval);
+  }, [loaded, filter, loadData]);
+
+  // Refresh on tab focus
+  useEffect(() => {
+    if (!loaded) return;
+    const handleFocus = () => loadData(false);
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [loaded, loadData]);
 
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
@@ -64,7 +99,6 @@ export default function FeedPage() {
   const handleHug = async (cryId) => {
     const updated = await toggleHug(cryId);
     setHugs({ ...updated });
-    // Update hug count locally instead of refetching everything
     setAllCries(prev => prev.map(c => {
       if (c.id === cryId) {
         return { ...c, hugs: updated[cryId] ? c.hugs + 1 : Math.max(0, c.hugs - 1) };
@@ -80,9 +114,7 @@ export default function FeedPage() {
 
   const handleFilterChange = (id) => {
     setFilter(id);
-    if (id !== 'mine') {
-      setSearchQuery('');
-    }
+    if (id !== 'mine') setSearchQuery('');
   };
 
   if (!loaded) return (
@@ -98,10 +130,8 @@ export default function FeedPage() {
     const isFriend = friendCodes.has(cry.userFriendCode);
 
     if (filter === 'all') {
-      // "Everyone" tab: only show posts with public/everyone visibility
       if (cry.visibility !== 'public') return false;
     } else if (filter === 'friends') {
-      // "Friends" tab: only show own posts + friend posts, exclude private posts from friends
       if (!isOwn && !isFriend) return false;
       if (!isOwn && cry.visibility === 'private') return false;
     } else if (filter === 'mine') {
@@ -157,6 +187,45 @@ export default function FeedPage() {
       </PageHeader>
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-3">
+        {/* Pull to refresh button */}
+        <button
+          onClick={() => loadData(true)}
+          disabled={refreshing}
+          className="w-full py-2 text-xs text-indigo-500 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-xl transition-colors disabled:opacity-50"
+        >
+          {refreshing ? '↻ Refreshing...' : '↻ Tap to refresh'}
+        </button>
+
+        {/* Streak reminder */}
+        {streakInfo && streakInfo.atRisk && filter === 'mine' && (
+          <button
+            onClick={() => router.push('/log')}
+            className="w-full p-3 bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-900/30 dark:to-orange-900/30 border border-amber-200 dark:border-amber-800 rounded-xl flex items-center gap-3 hover:shadow-sm transition-all"
+          >
+            <span className="text-2xl">🔥</span>
+            <div className="text-left flex-1">
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                {streakInfo.streak}-day streak at risk!
+              </p>
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Log a cry today to keep your streak going
+              </p>
+            </div>
+            <span className="text-amber-400">→</span>
+          </button>
+        )}
+        {streakInfo && !streakInfo.atRisk && streakInfo.streak >= 3 && filter === 'mine' && (
+          <div className="w-full p-3 bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-900/30 dark:to-green-900/30 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center gap-3">
+            <span className="text-2xl">🔥</span>
+            <div>
+              <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+                {streakInfo.streak}-day streak!
+              </p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">Keep it up!</p>
+            </div>
+          </div>
+        )}
+
         {filteredCries.length === 0 ? (
           <div className="text-center py-16">
             <span className="text-5xl block mb-4">{searchQuery ? '🔍' : '🌤️'}</span>

@@ -6,6 +6,8 @@ import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { toast } from 'sonner';
+import Link from 'next/link';
 
 export default function FriendsPage() {
   return (
@@ -90,10 +92,12 @@ function FriendsContent() {
 
     if (result.error) {
       setError(result.error);
+      toast.error(result.error);
     } else {
       setRequests(result.requests);
       setFriendCode('');
       setSuccess('Friend request sent!');
+      toast.success('Friend request sent!');
       setTimeout(() => setSuccess(''), 4000);
     }
   };
@@ -102,16 +106,19 @@ function FriendsContent() {
     const result = await acceptFriendRequest(friendCode);
     setFriends(result.friends);
     setRequests(result.requests);
+    toast.success('Friend request accepted!');
   };
 
   const handleDecline = async (friendCode) => {
     const updated = await declineFriendRequest(friendCode);
     setRequests(updated);
+    toast('Request declined');
   };
 
   const handleCancel = async (friendCode) => {
     const updated = await cancelFriendRequest(friendCode);
     setRequests(updated);
+    toast('Request cancelled');
   };
 
   const handleRemoveFriend = async () => {
@@ -119,12 +126,14 @@ function FriendsContent() {
     const updated = await removeFriend(removingFriend);
     setFriends(updated);
     setRemovingFriend(null);
+    toast.success('Friend removed');
   };
 
   const copyCode = async () => {
     const text = `💧 Add me on Teardrop!\nFriend Code: ${user?.friendCode}\n${window.location.origin}/add/${user?.friendCode}`;
     await navigator.clipboard.writeText(text);
     setCopied(true);
+    toast.success('Copied to clipboard!');
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -312,13 +321,13 @@ function FriendsContent() {
                   key={friend.friendCode}
                   className="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center gap-3"
                 >
-                  <span className="w-10 h-10 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg">
+                  <Link href={`/user/${friend.friendCode}`} className="w-10 h-10 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-lg hover:ring-2 hover:ring-indigo-300 transition-all">
                     {friend.emoji}
-                  </span>
-                  <div className="flex-1 min-w-0">
+                  </Link>
+                  <Link href={`/user/${friend.friendCode}`} className="flex-1 min-w-0 hover:opacity-80 transition-opacity">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{friend.name}</p>
                     <p className="text-xs text-slate-400 font-mono">{friend.friendCode}</p>
-                  </div>
+                  </Link>
                   <button
                     onClick={() => setRemovingFriend(friend.friendCode)}
                     className="px-3 py-1.5 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
