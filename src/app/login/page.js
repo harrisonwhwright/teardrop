@@ -14,7 +14,15 @@ export default function LoginPage() {
     const supabase = getSupabase();
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
-        router.replace('/feed');
+        // Check if there's a pending friend code from a deep link
+        let pendingCode = null;
+        try { pendingCode = localStorage.getItem('pendingFriendCode'); } catch {}
+        if (pendingCode) {
+          try { localStorage.removeItem('pendingFriendCode'); } catch {}
+          router.replace(`/friends?add=${encodeURIComponent(pendingCode)}&prompt=1`);
+        } else {
+          router.replace('/feed');
+        }
       } else {
         setLoading(false);
       }

@@ -7,8 +7,10 @@ import { calculateStats, getCryCalendarData, TRIGGERS, DURATIONS, MOODS_AFTER, I
 import StatsPanel from '@/components/StatsPanel';
 import CryCalendar from '@/components/CryCalendar';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 import { getUnlockedAchievements, getLockedAchievements } from '@/lib/achievements';
 import { ProfileSkeleton } from '@/components/Skeleton';
+import Link from 'next/link';
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
@@ -136,11 +138,14 @@ export default function ProfilePage() {
 
   if (!ready || !stats) return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 py-4">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Profile</h1>
-        </div>
-      </div>
+      <PageHeader
+        title="Profile"
+        rightContent={
+          <Link href="/settings" className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            ⚙️
+          </Link>
+        }
+      />
       <div className="max-w-lg mx-auto px-4 py-6"><ProfileSkeleton /></div>
       <Navbar />
     </div>
@@ -161,16 +166,14 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Profile</h1>
-            <a href="/settings" className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-              ⚙️
-            </a>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Profile"
+        rightContent={
+          <Link href="/settings" className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            ⚙️
+          </Link>
+        }
+      />
 
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center gap-4">

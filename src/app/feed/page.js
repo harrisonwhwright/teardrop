@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry } from '@/lib/storage';
 import CryCard from '@/components/CryCard';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 import { FeedSkeleton } from '@/components/Skeleton';
 
 export default function FeedPage() {
@@ -27,6 +28,16 @@ export default function FeedPage() {
         router.replace('/login');
         return;
       }
+
+      // Check for pending friend code from deep link (survives OAuth flow)
+      let pendingCode = null;
+      try { pendingCode = localStorage.getItem('pendingFriendCode'); } catch {}
+      if (pendingCode) {
+        try { localStorage.removeItem('pendingFriendCode'); } catch {}
+        router.replace(`/friends?add=${encodeURIComponent(pendingCode)}&prompt=1`);
+        return;
+      }
+
       setUser(u);
 
       const friends = await getFriends();
@@ -76,12 +87,7 @@ export default function FeedPage() {
 
   if (!loaded) return (
     <div className="min-h-screen pb-20">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-0.5">💧 Teardrop</h1>
-          <p className="text-xs text-slate-400 mb-3">Your crying community</p>
-        </div>
-      </div>
+      <PageHeader title="💧 Teardrop" subtitle="Your crying community" />
       <div className="max-w-lg mx-auto px-4 py-4"><FeedSkeleton /></div>
       <Navbar />
     </div>
@@ -114,40 +120,33 @@ export default function FeedPage() {
 
   return (
     <div className="min-h-screen pb-20">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-0.5">
-            💧 Teardrop
-          </h1>
-          <p className="text-xs text-slate-400 mb-3">Your crying community</p>
-
-          <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
-            {filters.map(f => (
-              <button
-                key={f.id}
-                onClick={() => handleFilterChange(f.id)}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
-                  filter === f.id
-                    ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {filter === 'mine' && (
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search your cries..."
-              className="w-full mt-3 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
-            />
-          )}
+      <PageHeader title="💧 Teardrop" subtitle="Your crying community">
+        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 mt-3">
+          {filters.map(f => (
+            <button
+              key={f.id}
+              onClick={() => handleFilterChange(f.id)}
+              className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
+                filter === f.id
+                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
-      </div>
+
+        {filter === 'mine' && (
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search your cries..."
+            className="w-full mt-3 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
+          />
+        )}
+      </PageHeader>
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-3">
         {filteredCries.length === 0 ? (

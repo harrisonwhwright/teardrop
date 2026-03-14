@@ -108,8 +108,19 @@ export default function CryCard({ cry, hugged, onHug, isOwn, onDelete }) {
               <div>
                 <div className="flex items-center gap-1.5">
                   <p className="font-semibold text-sm text-slate-800 dark:text-slate-200">{cry.userName}</p>
-                  {visibilityInfo && cry.visibility !== 'public' && (
-                    <span className="text-xs" title={visibilityInfo.desc}>{visibilityInfo.emoji}</span>
+                  {visibilityInfo && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                        cry.visibility === 'public'
+                          ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                          : cry.visibility === 'friends'
+                          ? 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                      }`}
+                      title={visibilityInfo.desc}
+                    >
+                      {visibilityInfo.emoji} {visibilityInfo.label}
+                    </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-400">{timeAgo(cry.createdAt)}</p>

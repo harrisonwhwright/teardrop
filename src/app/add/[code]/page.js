@@ -15,8 +15,12 @@ export default function AddFriendPage() {
       const { data: { session } } = await getSupabase().auth.getSession();
       if (session) {
         // Logged in — go to friends page with the code pre-filled
-        router.replace(`/friends?add=${encodeURIComponent(code)}`);
+        router.replace(`/friends?add=${encodeURIComponent(code)}&prompt=1`);
       } else {
+        // Store the friend code so it survives the OAuth login flow
+        try {
+          localStorage.setItem('pendingFriendCode', code);
+        } catch {}
         setLoading(false);
       }
     }

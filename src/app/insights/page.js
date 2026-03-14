@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getMyCries, getUser } from '@/lib/storage';
 import { TRIGGERS, MOODS_AFTER, INTENSITY_LABELS, DURATIONS } from '@/lib/stats';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 import { InsightsSkeleton } from '@/components/Skeleton';
 
 function BarChart({ data, colorClass = 'bg-indigo-500' }) {
@@ -90,12 +91,7 @@ export default function InsightsPage() {
 
   if (!ready) return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">📊 Insights</h1>
-          <p className="text-xs text-slate-400 mb-3">Understand your emotional patterns</p>
-        </div>
-      </div>
+      <PageHeader title="📊 Insights" subtitle="Understand your emotional patterns" />
       <div className="max-w-lg mx-auto px-4 py-4"><InsightsSkeleton /></div>
       <Navbar />
     </div>
@@ -156,27 +152,23 @@ export default function InsightsPage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">📊 Insights</h1>
-          <p className="text-xs text-slate-400 mb-3">Understand your emotional patterns</p>
-          <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
-            {ranges.map(r => (
-              <button
-                key={r.id}
-                onClick={() => setTimeRange(r.id)}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
-                  timeRange === r.id
-                    ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+      <PageHeader title="📊 Insights" subtitle="Understand your emotional patterns">
+        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 mt-3">
+          {ranges.map(r => (
+            <button
+              key={r.id}
+              onClick={() => setTimeRange(r.id)}
+              className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all ${
+                timeRange === r.id
+                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </PageHeader>
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-5">
         {filteredCries.length === 0 ? (

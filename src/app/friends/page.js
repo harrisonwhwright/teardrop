@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '@/lib/storage';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function FriendsPage() {
@@ -26,6 +27,7 @@ function FriendsContent() {
   const [success, setSuccess] = useState('');
   const [ready, setReady] = useState(false);
   const [removingFriend, setRemovingFriend] = useState(null);
+  const [deepLinkPrompt, setDeepLinkPrompt] = useState(null);
 
   useEffect(() => {
     async function init() {
@@ -35,18 +37,32 @@ function FriendsContent() {
         return;
       }
       setUser(u);
-      setFriends(await getFriends());
-      setRequests(await getFriendRequests());
+      const currentFriends = await getFriends();
+      setFriends(currentFriends);
+      const currentRequests = await getFriendRequests();
+      setRequests(currentRequests);
       setReady(true);
 
       // Handle deep link ?add=TD-XXXX
       const addCode = searchParams.get('add');
+      const isPrompt = searchParams.get('prompt') === '1';
       if (addCode) {
         const raw = addCode.toUpperCase().replace('TD-', '').replace(/[^A-Z0-9]/g, '');
         if (raw.length === 4) {
+          const fullCode = 'TD-' + raw;
+          const alreadyFriend = currentFriends.some(f => f.friendCode === fullCode);
+          const alreadyRequested = currentRequests.some(r => r.friendCode === fullCode);
+          const isSelf = fullCode === u?.friendCode;
+
+          if (isPrompt && !alreadyFriend && !alreadyRequested && !isSelf) {
+            setDeepLinkPrompt(fullCode);
+          }
           setFriendCode(raw);
         }
       }
+
+      // Clear any pending friend code from localStorage
+      try { localStorage.removeItem('pendingFriendCode'); } catch {}
     }
     init();
   }, [router, searchParams]);
@@ -119,14 +135,51 @@ function FriendsContent() {
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 py-4">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Friends</h1>
-          <p className="text-xs text-slate-400">Share your tears with people who care</p>
-        </div>
-      </div>
+      <PageHeader title="Friends" subtitle="Share your tears with people who care" />
 
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+        {/* Deep link friend request prompt */}
+        {deepLinkPrompt && (
+          <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl p-5 text-white shadow-lg animate-in">
+            <div className="flex items-center gap-3 mb-3">
+              <span className="text-3xl">👋</span>
+              <div>
+                <p className="font-semibold text-sm">Someone invited you!</p>
+                <p className="text-indigo-100 text-xs">They shared their friend code with you</p>
+              </div>
+            </div>
+            <div className="bg-white/20 backdrop-blur rounded-xl px-4 py-3 text-center mb-4">
+              <p className="text-xs text-indigo-100 mb-1">Friend Code</p>
+              <p className="text-xl font-bold font-mono tracking-wider">{deepLinkPrompt}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={async () => {
+                  const result = await sendFriendRequest(deepLinkPrompt);
+                  if (result.error) {
+                    setError(result.error);
+                  } else {
+                    setRequests(result.requests);
+                    setFriendCode('');
+                    setSuccess('Friend request sent!');
+                    setTimeout(() => setSuccess(''), 4000);
+                  }
+                  setDeepLinkPrompt(null);
+                }}
+                className="flex-1 py-2.5 bg-white text-indigo-600 rounded-xl font-semibold text-sm hover:bg-indigo-50 transition-colors"
+              >
+                Send Friend Request
+              </button>
+              <button
+                onClick={() => setDeepLinkPrompt(null)}
+                className="px-4 py-2.5 bg-white/20 text-white rounded-xl text-sm font-medium hover:bg-white/30 transition-colors"
+              >
+                Skip
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Your Friend Code */}
         <div className="bg-gradient-to-br from-indigo-50 to-purple-50 dark:from-indigo-950 dark:to-purple-950 rounded-2xl p-5 border border-indigo-100 dark:border-indigo-800">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Your Friend Code</p>

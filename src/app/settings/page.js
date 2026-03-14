@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getUser, saveUser, clearAllData, deleteAccount } from '@/lib/storage';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 
 const EMOJI_OPTIONS = ['😢', '🥺', '💧', '🌸', '🌙', '🦋', '🎭', '🌊', '🎵', '💜', '🌧️', '✨'];
 
@@ -71,14 +72,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 py-4">
-          <div className="flex items-center gap-3">
-            <a href="/profile" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">←</a>
-            <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Settings</h1>
-          </div>
-        </div>
-      </div>
+      <PageHeader title="Settings" backHref="/profile" />
 
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
         {/* Edit Profile */}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getUser, getNotifications, markNotificationsRead, deleteNotification } from '@/lib/storage';
 import Navbar from '@/components/Navbar';
+import PageHeader from '@/components/PageHeader';
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
@@ -56,12 +57,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
-        <div className="max-w-lg mx-auto px-4 py-4">
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Notifications</h1>
-          <p className="text-xs text-slate-400">Stay in the loop</p>
-        </div>
-      </div>
+      <PageHeader title="Notifications" subtitle="Stay in the loop" backHref="/feed" />
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-2">
         {notifications.length === 0 ? (
