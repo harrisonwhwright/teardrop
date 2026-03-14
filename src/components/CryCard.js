@@ -42,6 +42,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
   const [commentText, setCommentText] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [hugAnimating, setHugAnimating] = useState(false);
+  const [hugPending, setHugPending] = useState(false);
 
   const triggerMatch = TRIGGERS.find(t => t.id === cry.trigger);
   const trigger = triggerMatch || (cry.triggerLabel ? { id: cry.trigger, label: cry.triggerLabel, emoji: '🏷️' } : (cry.trigger ? { id: cry.trigger, label: cry.trigger.replace(/^custom_/, '').replace(/_/g, ' '), emoji: '🏷️' } : null));
@@ -74,12 +75,18 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     toast.success('Cry deleted');
   };
 
-  const handleHug = (e) => {
+  const handleHug = async (e) => {
     e.stopPropagation();
+    if (hugPending) return;
+    setHugPending(true);
     setHugAnimating(true);
     setTimeout(() => setHugAnimating(false), 600);
-    onHug?.(cry.id);
     if (!hugged) toast('🤗 Hug sent!', { duration: 1500 });
+    try {
+      await onHug?.(cry.id);
+    } finally {
+      setHugPending(false);
+    }
   };
 
   const handleShare = async (e) => {
