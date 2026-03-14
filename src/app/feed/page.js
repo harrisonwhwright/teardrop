@@ -11,7 +11,7 @@ export default function FeedPage() {
   const [allCries, setAllCries] = useState([]);
   const [hugs, setHugs] = useState({});
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('mine');
   const [user, setUser] = useState(null);
   const [friendCodes, setFriendCodes] = useState(new Set());
   const [searchQuery, setSearchQuery] = useState('');

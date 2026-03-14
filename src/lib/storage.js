@@ -66,22 +66,26 @@ export async function getCries() {
   const userId = await getAuthUserId();
   if (!userId) return [];
   // RLS handles visibility — this returns all cries the user is allowed to see
-  const { data } = await getSupabase()
+  const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
     .order('created_at', { ascending: false })
     .limit(200);
+  if (error) console.error('[getCries] error:', error);
+  console.log('[getCries] returned', (data || []).length, 'cries');
   return (data || []).map(mapCryFromDb);
 }
 
 export async function getMyCries() {
   const userId = await getAuthUserId();
   if (!userId) return [];
-  const { data } = await getSupabase()
+  const { data, error } = await getSupabase()
     .from('cries')
-    .select('*, profiles(name, emoji, friend_code)')
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
+  if (error) console.error('[getMyCries] error:', error);
+  console.log('[getMyCries] returned', (data || []).length, 'cries');
   return (data || []).map(mapCryFromDb);
 }
 
@@ -105,28 +109,32 @@ export async function addCry(cry) {
     }
   }
 
+  const payload = {
+    user_id: userId,
+    intensity: cry.intensity,
+    trigger: cry.trigger || null,
+    trigger_label: cry.triggerLabel || null,
+    trigger_note: cry.triggerNote || null,
+    duration: cry.duration || 'minutes',
+    mood_after: cry.moodAfter || 'neutral',
+    location: cry.location || null,
+    visibility: cry.visibility || 'friends',
+    photo_url: photoUrl,
+    created_at: cry.createdAt || new Date().toISOString(),
+  };
+  console.log('[addCry] inserting:', payload);
+
   const { data, error } = await supabase
     .from('cries')
-    .insert({
-      user_id: userId,
-      intensity: cry.intensity,
-      trigger: cry.trigger || null,
-      trigger_label: cry.triggerLabel || null,
-      trigger_note: cry.triggerNote || null,
-      duration: cry.duration || 'minutes',
-      mood_after: cry.moodAfter || 'neutral',
-      location: cry.location || null,
-      visibility: cry.visibility || 'friends',
-      photo_url: photoUrl,
-      created_at: cry.createdAt || new Date().toISOString(),
-    })
-    .select('*, profiles(name, emoji, friend_code)')
+    .insert(payload)
+    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
     .single();
 
   if (error) {
-    console.error('Error adding cry:', error);
+    console.error('[addCry] error:', error);
     return null;
   }
+  console.log('[addCry] success:', data);
   return data ? mapCryFromDb(data) : null;
 }
 
