@@ -1,32 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { TRIGGERS } from '@/lib/stats';
-import { getCustomTriggers } from '@/lib/storage';
-
 export default function StatsPanel({ stats }) {
-  const [customTriggers, setCustomTriggers] = useState([]);
-
-  useEffect(() => {
-    getCustomTriggers().then(t => setCustomTriggers(t || []));
-  }, []);
-
-  // Check default triggers first, then custom triggers
-  let triggerInfo = TRIGGERS.find(t => t.id === stats.topTrigger);
-  if (!triggerInfo) {
-    triggerInfo = customTriggers.find(t => t.id === stats.topTrigger);
-  }
-  // Handle custom "other" triggers (custom_something)
-  if (!triggerInfo && stats.topTrigger && stats.topTrigger.startsWith('custom_')) {
-    const label = stats.topTrigger.replace(/^custom_/, '').replace(/_/g, ' ');
-    triggerInfo = { label: label.charAt(0).toUpperCase() + label.slice(1), emoji: '🏷️' };
-  }
-
   const statCards = [
     { label: 'Total Cries', value: stats.totalCries, emoji: '💧' },
     { label: 'Day Streak', value: stats.streak, emoji: '🔥' },
-    { label: 'Avg Intensity', value: stats.avgIntensity, emoji: '📊' },
-    { label: 'Top Trigger', value: triggerInfo?.label || stats.topTrigger || '-', emoji: triggerInfo?.emoji || '💭' },
   ];
 
   return (
