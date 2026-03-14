@@ -1,13 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '@/lib/storage';
 import Navbar from '@/components/Navbar';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function FriendsPage() {
+  return (
+    <Suspense fallback={null}>
+      <FriendsContent />
+    </Suspense>
+  );
+}
+
+function FriendsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState(null);
   const [friends, setFriends] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -29,9 +38,18 @@ export default function FriendsPage() {
       setFriends(await getFriends());
       setRequests(await getFriendRequests());
       setReady(true);
+
+      // Handle deep link ?add=TD-XXXX
+      const addCode = searchParams.get('add');
+      if (addCode) {
+        const raw = addCode.toUpperCase().replace('TD-', '').replace(/[^A-Z0-9]/g, '');
+        if (raw.length === 4) {
+          setFriendCode(raw);
+        }
+      }
     }
     init();
-  }, [router]);
+  }, [router, searchParams]);
 
   const handleSendRequest = async () => {
     setError('');
@@ -87,8 +105,9 @@ export default function FriendsPage() {
     setRemovingFriend(null);
   };
 
-  const copyCode = () => {
-    navigator.clipboard.writeText(user?.friendCode || '');
+  const copyCode = async () => {
+    const text = `💧 Add me on Teardrop!\nFriend Code: ${user?.friendCode}\n${window.location.origin}/add/${user?.friendCode}`;
+    await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

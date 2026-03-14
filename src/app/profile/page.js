@@ -112,6 +112,7 @@ export default function ProfilePage() {
   const [ready, setReady] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [profileCopied, setProfileCopied] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -175,6 +176,17 @@ export default function ProfilePage() {
                 {user.friendCode}
               </span>
               <span className="text-xs text-slate-400">{friendCount} friend{friendCount !== 1 ? 's' : ''}</span>
+              <button
+                onClick={async () => {
+                  const text = `💧 Add me on Teardrop!\nFriend Code: ${user.friendCode}\n${window.location.origin}/add/${user.friendCode}`;
+                  await navigator.clipboard.writeText(text);
+                  setProfileCopied(true);
+                  setTimeout(() => setProfileCopied(false), 2000);
+                }}
+                className="text-xs px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-800/50 transition-colors"
+              >
+                {profileCopied ? '✓ Copied!' : '🔗 Share'}
+              </button>
             </div>
           </div>
         </div>
