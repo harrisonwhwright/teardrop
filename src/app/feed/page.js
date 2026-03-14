@@ -97,8 +97,16 @@ export default function FeedPage() {
     const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
     const isFriend = friendCodes.has(cry.userFriendCode);
 
-    if (filter === 'friends' && !isOwn && !isFriend) return false;
-    if (filter === 'mine' && !isOwn) return false;
+    if (filter === 'all') {
+      // "Everyone" tab: only show posts with public/everyone visibility
+      if (cry.visibility !== 'public') return false;
+    } else if (filter === 'friends') {
+      // "Friends" tab: only show own posts + friend posts, exclude private posts from friends
+      if (!isOwn && !isFriend) return false;
+      if (!isOwn && cry.visibility === 'private') return false;
+    } else if (filter === 'mine') {
+      if (!isOwn) return false;
+    }
 
     if (filter === 'mine' && searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -169,6 +177,7 @@ export default function FeedPage() {
           <>
             {filteredCries.map(cry => {
               const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
+              const isFriend = friendCodes.has(cry.userFriendCode);
               return (
                 <CryCard
                   key={cry.id}
@@ -176,6 +185,7 @@ export default function FeedPage() {
                   hugged={hugs[cry.id]}
                   onHug={handleHug}
                   isOwn={isOwn}
+                  isFriend={isFriend}
                   onDelete={handleDelete}
                 />
               );

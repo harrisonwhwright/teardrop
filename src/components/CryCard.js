@@ -32,7 +32,7 @@ function IntensityDrops({ level }) {
   );
 }
 
-export default function CryCard({ cry, hugged, onHug, isOwn, onDelete }) {
+export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete }) {
   const [expanded, setExpanded] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
@@ -120,6 +120,11 @@ export default function CryCard({ cry, hugged, onHug, isOwn, onDelete }) {
                       title={visibilityInfo.desc}
                     >
                       {visibilityInfo.emoji} {visibilityInfo.label}
+                    </span>
+                  )}
+                  {cry.visibility === 'public' && isFriend && !isOwn && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300">
+                      👥 Friend
                     </span>
                   )}
                 </div>
