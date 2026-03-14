@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getUser, saveUser, clearAllData } from '@/lib/storage';
+import { getUser, saveUser, clearAllData, deleteAccount } from '@/lib/storage';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Navbar from '@/components/Navbar';
 
@@ -16,6 +16,8 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState({ darkMode: false });
   const [saved, setSaved] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -54,6 +56,15 @@ export default function SettingsPage() {
     setShowLogout(false);
     await clearAllData();
     router.replace('/login');
+  };
+
+  const handleDeleteAccount = async () => {
+    try {
+      await deleteAccount();
+      router.replace('/login');
+    } catch {
+      alert('Failed to delete account. Please try again.');
+    }
   };
 
   if (!ready) return null;
@@ -149,6 +160,15 @@ export default function SettingsPage() {
           <p className="text-sm text-slate-500">Every tear tells a story. 💧</p>
         </div>
 
+        {/* Links */}
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Legal</h2>
+          <div className="space-y-2">
+            <a href="/privacy" className="block text-sm text-indigo-600 dark:text-indigo-400 hover:underline">Privacy Policy</a>
+            <a href="/terms" className="block text-sm text-indigo-600 dark:text-indigo-400 hover:underline">Terms of Service</a>
+          </div>
+        </div>
+
         {/* Sign Out */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
           <button
@@ -158,6 +178,20 @@ export default function SettingsPage() {
             Sign Out
           </button>
           <p className="text-xs text-slate-400 text-center mt-2">Your data is saved securely in the cloud.</p>
+        </div>
+
+        {/* Delete Account */}
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-red-100 dark:border-red-900">
+          <h2 className="text-sm font-semibold text-red-600 dark:text-red-400 mb-2">Danger Zone</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+            Permanently delete your account and all data. This cannot be undone.
+          </p>
+          <button
+            onClick={() => setShowDeleteAccount(true)}
+            className="w-full py-3 bg-white dark:bg-slate-700 border-2 border-red-500 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+          >
+            Delete My Account
+          </button>
         </div>
       </div>
 
@@ -172,6 +206,43 @@ export default function SettingsPage() {
         onConfirm={handleLogout}
         onCancel={() => setShowLogout(false)}
       />
+
+      {/* Delete Account Modal */}
+      {showDeleteAccount && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-sm shadow-xl border border-slate-200 dark:border-slate-700">
+            <h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">Delete Account</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
+              This will <strong>permanently</strong> delete your account, all cries, photos, friends, and comments. This action cannot be undone.
+            </p>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">
+              Type <strong>DELETE</strong> to confirm:
+            </p>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={e => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE"
+              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm font-mono text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-red-200 mb-4"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText(''); }}
+                className="flex-1 py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleteConfirmText !== 'DELETE'}
+                className="flex-1 py-3 bg-red-600 text-white rounded-xl text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Delete Forever
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

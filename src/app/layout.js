@@ -4,7 +4,27 @@ import { AuthProvider } from '@/components/AuthProvider';
 
 export const metadata = {
   title: 'Teardrop - Every tear tells a story',
-  description: 'Log your cries, track your emotions, and know you\'re never alone.',
+  description: 'Log your cries, track your emotions, and know you\'re never alone. The social platform for sharing your tears.',
+  metadataBase: new URL('https://teardrop-pi.vercel.app'),
+  openGraph: {
+    title: 'Teardrop - Every tear tells a story',
+    description: 'Log your cries, track your emotions, and know you\'re never alone.',
+    url: 'https://teardrop-pi.vercel.app',
+    siteName: 'Teardrop',
+    type: 'website',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Teardrop - Every tear tells a story' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Teardrop - Every tear tells a story',
+    description: 'Log your cries, track your emotions, and know you\'re never alone.',
+    images: ['/og-image.png'],
+  },
+  icons: {
+    icon: '/favicon.svg',
+    apple: '/apple-touch-icon.png',
+  },
+  themeColor: '#4f46e5',
 };
 
 export default function RootLayout({ children }) {

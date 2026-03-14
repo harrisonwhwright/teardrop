@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry } from '@/lib/storage';
 import CryCard from '@/components/CryCard';
 import Navbar from '@/components/Navbar';
+import { FeedSkeleton } from '@/components/Skeleton';
 
 export default function FeedPage() {
   const router = useRouter();
@@ -15,6 +16,9 @@ export default function FeedPage() {
   const [user, setUser] = useState(null);
   const [friendCodes, setFriendCodes] = useState(new Set());
   const [searchQuery, setSearchQuery] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const PAGE_SIZE = 20;
 
   useEffect(() => {
     async function init() {
@@ -28,19 +32,34 @@ export default function FeedPage() {
       const friends = await getFriends();
       setFriendCodes(new Set(friends.map(f => f.friendCode)));
 
-      const cries = await getCries();
+      const cries = await getCries(PAGE_SIZE, 0);
       setAllCries(cries);
+      setHasMore(cries.length === PAGE_SIZE);
       setHugs(await getHugs());
       setLoaded(true);
     }
     init();
   }, [router]);
 
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const more = await getCries(PAGE_SIZE, allCries.length);
+    setAllCries(prev => [...prev, ...more]);
+    setHasMore(more.length === PAGE_SIZE);
+    setLoadingMore(false);
+  };
+
   const handleHug = async (cryId) => {
     const updated = await toggleHug(cryId);
     setHugs({ ...updated });
-    const cries = await getCries();
-    setAllCries(cries);
+    // Update hug count locally instead of refetching everything
+    setAllCries(prev => prev.map(c => {
+      if (c.id === cryId) {
+        return { ...c, hugs: updated[cryId] ? c.hugs + 1 : Math.max(0, c.hugs - 1) };
+      }
+      return c;
+    }));
   };
 
   const handleDelete = async (cryId) => {
@@ -55,7 +74,18 @@ export default function FeedPage() {
     }
   };
 
-  if (!loaded) return null;
+  if (!loaded) return (
+    <div className="min-h-screen pb-20">
+      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
+        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-0.5">💧 Teardrop</h1>
+          <p className="text-xs text-slate-400 mb-3">Your crying community</p>
+        </div>
+      </div>
+      <div className="max-w-lg mx-auto px-4 py-4"><FeedSkeleton /></div>
+      <Navbar />
+    </div>
+  );
 
   const filteredCries = allCries.filter(cry => {
     const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
@@ -137,19 +167,30 @@ export default function FeedPage() {
             </p>
           </div>
         ) : (
-          filteredCries.map(cry => {
-            const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
-            return (
-              <CryCard
-                key={cry.id}
-                cry={cry}
-                hugged={hugs[cry.id]}
-                onHug={handleHug}
-                isOwn={isOwn}
-                onDelete={handleDelete}
-              />
-            );
-          })
+          <>
+            {filteredCries.map(cry => {
+              const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
+              return (
+                <CryCard
+                  key={cry.id}
+                  cry={cry}
+                  hugged={hugs[cry.id]}
+                  onHug={handleHug}
+                  isOwn={isOwn}
+                  onDelete={handleDelete}
+                />
+              );
+            })}
+            {hasMore && (
+              <button
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="w-full py-3 text-sm font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50"
+              >
+                {loadingMore ? 'Loading...' : 'Load More'}
+              </button>
+            )}
+          </>
         )}
       </div>
 

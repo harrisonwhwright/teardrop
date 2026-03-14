@@ -8,6 +8,7 @@ import StatsPanel from '@/components/StatsPanel';
 import CryCalendar from '@/components/CryCalendar';
 import Navbar from '@/components/Navbar';
 import { getUnlockedAchievements, getLockedAchievements } from '@/lib/achievements';
+import { ProfileSkeleton } from '@/components/Skeleton';
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
@@ -133,7 +134,17 @@ export default function ProfilePage() {
     init();
   }, [router]);
 
-  if (!ready || !stats) return null;
+  if (!ready || !stats) return (
+    <div className="min-h-screen pb-24">
+      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
+        <div className="max-w-lg mx-auto px-4 py-4">
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">Profile</h1>
+        </div>
+      </div>
+      <div className="max-w-lg mx-auto px-4 py-6"><ProfileSkeleton /></div>
+      <Navbar />
+    </div>
+  );
 
   const filteredCries = searchQuery.trim()
     ? cries.filter(c => {

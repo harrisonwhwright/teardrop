@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getMyCries, getUser } from '@/lib/storage';
 import { TRIGGERS, MOODS_AFTER, INTENSITY_LABELS, DURATIONS } from '@/lib/stats';
 import Navbar from '@/components/Navbar';
+import { InsightsSkeleton } from '@/components/Skeleton';
 
 function BarChart({ data, colorClass = 'bg-indigo-500' }) {
   if (!data.length) return null;
@@ -87,7 +88,18 @@ export default function InsightsPage() {
     init();
   }, [router]);
 
-  if (!ready) return null;
+  if (!ready) return (
+    <div className="min-h-screen pb-24">
+      <div className="sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-b border-slate-100 dark:border-slate-800 z-40">
+        <div className="max-w-lg mx-auto px-4 pt-4 pb-3">
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-200">📊 Insights</h1>
+          <p className="text-xs text-slate-400 mb-3">Understand your emotional patterns</p>
+        </div>
+      </div>
+      <div className="max-w-lg mx-auto px-4 py-4"><InsightsSkeleton /></div>
+      <Navbar />
+    </div>
+  );
 
   const now = Date.now();
   const filteredCries = cries.filter(c => {

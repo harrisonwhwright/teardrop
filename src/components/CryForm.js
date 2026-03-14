@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { addCry, getUser, getCustomTriggers, addCustomTrigger, removeCustomTrigger, getHiddenTriggers, hideTrigger, unhideTrigger } from '@/lib/storage';
 import { DEFAULT_TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
+import { compressImage } from '@/lib/imageCompress';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export default function CryForm() {
   const router = useRouter();
@@ -41,18 +43,20 @@ export default function CryForm() {
   const visibleDefaults = DEFAULT_TRIGGERS.filter(t => t.id !== 'other' && !hiddenTriggers.includes(t.id));
   const allTriggers = [...visibleDefaults, ...customTriggers, DEFAULT_TRIGGERS.find(t => t.id === 'other')];
 
-  const handlePhotoChange = (e) => {
+  const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Photo must be under 2MB');
+    if (file.size > 10 * 1024 * 1024) {
+      alert('Photo must be under 10MB');
       return;
     }
-    setPhotoFile(file);
+    // Compress before storing
+    const compressed = await compressImage(file);
+    setPhotoFile(compressed);
     // Create preview
     const reader = new FileReader();
     reader.onload = (ev) => setPhotoPreview(ev.target.result);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(compressed);
   };
 
   const removePhoto = () => {
@@ -89,6 +93,7 @@ export default function CryForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
+    if (!checkRateLimit('addCry', 5000)) return;
     setSubmitting(true);
 
     let createdAt = null;

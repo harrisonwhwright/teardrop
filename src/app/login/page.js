@@ -83,7 +83,9 @@ export default function LoginPage() {
         )}
 
         <p className="text-indigo-400/60 text-xs text-center mt-6">
-          By signing in, you agree to share your tears with the world (or just your friends).
+          By signing in, you agree to our{' '}
+          <a href="/terms" className="underline hover:text-indigo-300">Terms</a> and{' '}
+          <a href="/privacy" className="underline hover:text-indigo-300">Privacy Policy</a>.
         </p>
       </div>
 

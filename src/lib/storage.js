@@ -62,7 +62,7 @@ function mapCryFromDb(row) {
   };
 }
 
-export async function getCries() {
+export async function getCries(limit = 20, offset = 0) {
   const userId = await getAuthUserId();
   if (!userId) return [];
   // RLS handles visibility — this returns all cries the user is allowed to see
@@ -70,9 +70,8 @@ export async function getCries() {
     .from('cries')
     .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code)')
     .order('created_at', { ascending: false })
-    .limit(200);
+    .range(offset, offset + limit - 1);
   if (error) console.error('[getCries] error:', error);
-  console.log('[getCries] returned', (data || []).length, 'cries');
   return (data || []).map(mapCryFromDb);
 }
 
@@ -466,8 +465,65 @@ export async function saveSettings(settings) {
     .eq('user_id', userId);
 }
 
+// ---- NOTIFICATIONS ----
+
+export async function getNotifications() {
+  const userId = await getAuthUserId();
+  if (!userId) return [];
+  const { data } = await getSupabase()
+    .from('notifications')
+    .select('*, from_user:profiles!notifications_from_user_id_fkey(name, emoji)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  return (data || []).map(n => ({
+    id: n.id,
+    type: n.type,
+    message: n.message,
+    read: n.read,
+    cryId: n.cry_id,
+    fromUser: n.from_user ? { name: n.from_user.name, emoji: n.from_user.emoji } : null,
+    createdAt: n.created_at,
+  }));
+}
+
+export async function getUnreadNotificationCount() {
+  const userId = await getAuthUserId();
+  if (!userId) return 0;
+  const { count } = await getSupabase()
+    .from('notifications')
+    .select('*', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('read', false);
+  return count || 0;
+}
+
+export async function markNotificationsRead() {
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase()
+    .from('notifications')
+    .update({ read: true })
+    .eq('user_id', userId)
+    .eq('read', false);
+}
+
+export async function deleteNotification(id) {
+  await getSupabase().from('notifications').delete().eq('id', id);
+}
+
 // ---- CLEAR ALL / SIGN OUT ----
 
 export async function clearAllData() {
   await getSupabase().auth.signOut();
+}
+
+export async function deleteAccount() {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('delete_user_account');
+  if (error) {
+    console.error('[deleteAccount] error:', error);
+    throw error;
+  }
+  await supabase.auth.signOut();
 }

@@ -3,19 +3,20 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { getFriendRequests } from '@/lib/storage';
+import { getFriendRequests, getUnreadNotificationCount } from '@/lib/storage';
 
 const navItems = [
   { href: '/feed', label: 'Feed', icon: '💧' },
   { href: '/friends', label: 'Friends', icon: '👥', badge: 'friendRequests' },
   { href: '/log', label: 'Log', icon: '✏️', fab: true },
-  { href: '/insights', label: 'Insights', icon: '📊' },
+  { href: '/notifications', label: 'Alerts', icon: '🔔', badge: 'notifications' },
   { href: '/profile', label: 'Profile', icon: '👤' },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
   const [requestCount, setRequestCount] = useState(0);
+  const [notifCount, setNotifCount] = useState(0);
 
   useEffect(() => {
     async function check() {
@@ -23,6 +24,8 @@ export default function Navbar() {
         const requests = await getFriendRequests();
         const incoming = requests.filter(r => r.direction === 'incoming' && r.status === 'pending');
         setRequestCount(incoming.length);
+        const unread = await getUnreadNotificationCount();
+        setNotifCount(unread);
       } catch {
         // Not logged in
       }
@@ -35,7 +38,8 @@ export default function Navbar() {
       <div className="max-w-lg mx-auto flex justify-around items-center h-16">
         {navItems.map(item => {
           const isActive = pathname === item.href;
-          const showBadge = item.badge === 'friendRequests' && requestCount > 0;
+          const badgeCount = item.badge === 'friendRequests' ? requestCount : item.badge === 'notifications' ? notifCount : 0;
+          const showBadge = badgeCount > 0;
           return (
             <Link
               key={item.href}
@@ -51,7 +55,7 @@ export default function Navbar() {
               </span>
               {showBadge && (
                 <span className="absolute -top-0.5 right-0 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {requestCount}
+                  {badgeCount}
                 </span>
               )}
               <span className="text-[10px] font-medium">{item.label}</span>
