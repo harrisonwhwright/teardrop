@@ -81,7 +81,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
     setHugPending(true);
     setHugAnimating(true);
     setTimeout(() => setHugAnimating(false), 600);
-    if (!hugged) toast('🤗 Hug sent!', { duration: 1500 });
+    if (!hugged) toast('❤️ Liked!', { duration: 1500 });
     try {
       await onHug?.(cry.id);
     } finally {
@@ -209,20 +209,29 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
 
           {/* Actions */}
           <div className="flex items-center gap-2 pt-2 border-t border-slate-50 dark:border-slate-700">
-            <button
-              onClick={handleHug}
-              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all ${
-                hugged
-                  ? 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-400'
-                  : 'bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-pink-50 hover:text-pink-500'
-              }`}
-            >
-              <span className={hugAnimating ? 'animate-bounce' : ''}>🤗</span>
-              <span>{hugCount}</span>
-              {hugAnimating && (
-                <span className="absolute -top-2 -right-1 text-lg animate-ping">💗</span>
-              )}
-            </button>
+            {isOwn ? (
+              hugCount > 0 && (
+                <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm bg-slate-50 dark:bg-slate-700 text-slate-400 dark:text-slate-500">
+                  ❤️ {hugCount}
+                </span>
+              )
+            ) : (
+              <button
+                onClick={handleHug}
+                disabled={hugPending}
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all ${
+                  hugged
+                    ? 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-400'
+                    : 'bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-pink-50 hover:text-pink-500'
+                } ${hugPending ? 'opacity-50 pointer-events-none' : ''}`}
+              >
+                <span className={hugAnimating ? 'animate-bounce' : ''}>{hugged ? '❤️' : '♡'}</span>
+                <span>{hugCount}</span>
+                {hugAnimating && (
+                  <span className="absolute -top-2 -right-1 text-lg animate-ping">💗</span>
+                )}
+              </button>
+            )}
             <button
               onClick={toggleComments}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm bg-slate-50 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-500 transition-all"
