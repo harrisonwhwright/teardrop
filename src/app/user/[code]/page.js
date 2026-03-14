@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getUser, getProfileByFriendCode, getUserCries, getFriends, getHugs, toggleHug, sendFriendRequest, reportUser, blockUser } from '@/lib/storage';
+import { getUser, getProfileByFriendCode, getUserCries, getFriends, getHugs, toggleHug, sendFriendRequest, removeFriend, reportUser, blockUser } from '@/lib/storage';
 import { calculateStats, getCryCalendarData } from '@/lib/stats';
 import CryCard from '@/components/CryCard';
 import CryCalendar from '@/components/CryCalendar';
@@ -152,8 +152,22 @@ export default function UserProfilePage() {
           </div>
         )}
         {isFriend && (
-          <div className="text-center py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-xl text-sm font-medium">
-            🤝 You&apos;re friends
+          <div className="flex items-center gap-2">
+            <div className="flex-1 text-center py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-xl text-sm font-medium">
+              🤝 You&apos;re friends
+            </div>
+            <button
+              onClick={async () => {
+                await removeFriend(code);
+                toast.success('Friend removed');
+                setIsFriend(false);
+                setCries([]);
+                setStats(null);
+              }}
+              className="px-4 py-3 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-xl text-sm font-medium hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+            >
+              Unfriend
+            </button>
           </div>
         )}
 

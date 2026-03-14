@@ -211,7 +211,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
               }`}
             >
               <span className={hugAnimating ? 'animate-bounce' : ''}>🤗</span>
-              <span>{hugCount + (hugged ? 1 : 0)}</span>
+              <span>{hugCount}</span>
               {hugAnimating && (
                 <span className="absolute -top-2 -right-1 text-lg animate-ping">💗</span>
               )}
