@@ -8,11 +8,11 @@ import { Toaster } from 'sonner';
 export const metadata = {
   title: 'Teardrop - Every tear tells a story',
   description: 'Log your cries, track your emotions, and know you\'re never alone. The social platform for sharing your tears.',
-  metadataBase: new URL('https://teardrop-pi.vercel.app'),
+  metadataBase: new URL('https://teardrop.community'),
   openGraph: {
     title: 'Teardrop - Every tear tells a story',
     description: 'Log your cries, track your emotions, and know you\'re never alone.',
-    url: 'https://teardrop-pi.vercel.app',
+    url: 'https://teardrop.community',
     siteName: 'Teardrop',
     type: 'website',
     images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Teardrop - Every tear tells a story' }],

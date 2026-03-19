@@ -9,4 +9,4 @@ Disallow: /notifications
 Disallow: /log
 Disallow: /auth
 
-Sitemap: https://teardrop-pi.vercel.app/sitemap.xml
+Sitemap: https://teardrop.community/sitemap.xml

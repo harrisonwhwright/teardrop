@@ -7,7 +7,7 @@ import { getComments, addComment } from '@/lib/storage';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
 
-const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://teardrop-pi.vercel.app';
+const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://teardrop.community';
 
 function timeAgo(dateStr) {
   const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
