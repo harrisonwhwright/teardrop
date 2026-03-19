@@ -1,54 +1,117 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
+import Script from 'next/script';
+
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  const gsiReady = useRef(false);
+
+  const handlePostLogin = useCallback(() => {
+    let pendingCode = null;
+    try { pendingCode = localStorage.getItem('pendingFriendCode'); } catch {}
+    if (pendingCode) {
+      try { localStorage.removeItem('pendingFriendCode'); } catch {}
+      router.replace(`/friends?add=${encodeURIComponent(pendingCode)}&prompt=1`);
+    } else {
+      router.replace('/feed');
+    }
+  }, [router]);
 
   useEffect(() => {
     const supabase = getSupabase();
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) {
-        // Check if there's a pending friend code from a deep link
-        let pendingCode = null;
-        try { pendingCode = localStorage.getItem('pendingFriendCode'); } catch {}
-        if (pendingCode) {
-          try { localStorage.removeItem('pendingFriendCode'); } catch {}
-          router.replace(`/friends?add=${encodeURIComponent(pendingCode)}&prompt=1`);
-        } else {
-          router.replace('/feed');
-        }
+        handlePostLogin();
       } else {
         setLoading(false);
       }
     });
 
-    // Check for error in URL
     const params = new URLSearchParams(window.location.search);
     if (params.get('error')) {
       setError('Sign in failed. Please try again.');
     }
-  }, [router]);
+  }, [router, handlePostLogin]);
 
-  const handleGoogleSignIn = async () => {
+  // Called when Google Identity Services script loads
+  const handleGsiLoad = () => {
+    if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleCredentialResponse,
+    });
+    gsiReady.current = true;
+  };
+
+  // Called by Google with the ID token after user picks an account
+  const handleCredentialResponse = async (response) => {
     setSigningIn(true);
     setError('');
-    const supabase = getSupabase();
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    if (error) {
-      setError(error.message);
+    try {
+      const supabase = getSupabase();
+      const { error: authError } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: response.credential,
+      });
+      if (authError) {
+        setError(authError.message);
+        setSigningIn(false);
+      } else {
+        handlePostLogin();
+      }
+    } catch {
+      setError('Sign in failed. Please try again.');
       setSigningIn(false);
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (!GOOGLE_CLIENT_ID || !gsiReady.current) {
+      // Fallback to Supabase OAuth redirect if Google client ID not configured
+      setSigningIn(true);
+      setError('');
+      const supabase = getSupabase();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) {
+        setError(error.message);
+        setSigningIn(false);
+      }
+      return;
+    }
+
+    // Show Google's account picker popup — user only sees accounts.google.com
+    window.google.accounts.id.prompt((notification) => {
+      if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+        // If popup blocked or dismissed, fall back to manual prompt
+        setError('');
+        setSigningIn(true);
+        // Use the rendered button approach as fallback
+        const btn = document.getElementById('google-signin-fallback');
+        if (btn) {
+          btn.style.display = 'block';
+          window.google.accounts.id.renderButton(btn, {
+            theme: 'outline',
+            size: 'large',
+            width: 340,
+            text: 'signin_with',
+          });
+          setSigningIn(false);
+        }
+      }
+    });
   };
 
   if (loading) {
@@ -61,6 +124,14 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-indigo-950 via-purple-950 to-slate-950 flex flex-col items-center justify-center px-4">
+      {GOOGLE_CLIENT_ID && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={handleGsiLoad}
+        />
+      )}
+
       {/* Logo */}
       <div className="mb-8 text-center">
         <div className="text-6xl mb-4">💧</div>
@@ -83,8 +154,11 @@ export default function LoginPage() {
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
           </svg>
-          {signingIn ? 'Redirecting...' : 'Sign in with Google'}
+          {signingIn ? 'Signing in...' : 'Sign in with Google'}
         </button>
+
+        {/* Hidden fallback for Google's rendered button if popup is blocked */}
+        <div id="google-signin-fallback" style={{ display: 'none' }} className="mt-3 flex justify-center" />
 
         {error && (
           <p className="text-red-400 text-xs text-center mt-4">{error}</p>
