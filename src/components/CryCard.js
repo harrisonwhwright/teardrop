@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment, deleteComment } from '@/lib/storage';
+import { getComments, addComment, deleteComment, reportComment, toggleCommentLike } from '@/lib/storage';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
 
@@ -39,10 +39,12 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
+  const [loadingComments, setLoadingComments] = useState(false);
   const [localCommentCount, setLocalCommentCount] = useState(cry.commentCount || 0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [hugAnimating, setHugAnimating] = useState(false);
   const [hugPending, setHugPending] = useState(false);
+  const [commentLikes, setCommentLikes] = useState({});
 
   const triggerMatch = TRIGGERS.find(t => t.id === cry.trigger);
   const trigger = triggerMatch || (cry.triggerLabel ? { id: cry.trigger, label: cry.triggerLabel, emoji: '🏷️' } : (cry.trigger ? { id: cry.trigger, label: cry.trigger.replace(/^custom_/, '').replace(/_/g, ' '), emoji: '🏷️' } : null));
@@ -53,9 +55,11 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
 
   const toggleComments = async () => {
     if (!showComments) {
+      setLoadingComments(true);
       const fetched = await getComments(cry.id);
       setComments(fetched);
       setLocalCommentCount(fetched.length);
+      setLoadingComments(false);
     }
     setShowComments(!showComments);
   };
@@ -275,7 +279,19 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
           {/* Comments */}
           {showComments && (
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700" onClick={e => e.stopPropagation()}>
-              {comments.length > 0 && (
+              {loadingComments ? (
+                <div className="space-y-2 mb-3">
+                  {[1, 2].map(i => (
+                    <div key={i} className="flex items-start gap-2 animate-pulse">
+                      <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-3 w-20 bg-slate-200 dark:bg-slate-700 rounded" />
+                        <div className="h-3 w-full bg-slate-200 dark:bg-slate-700 rounded" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : comments.length > 0 && (
                 <div className="space-y-2 mb-3">
                   {comments.map(c => (
                     <div key={c.id} className="flex items-start gap-2 group">
@@ -285,6 +301,24 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                         <span className="text-xs text-slate-400 ml-1.5">{timeAgo(c.createdAt)}</span>
                         <p className="text-sm text-slate-600 dark:text-slate-300">{c.text}</p>
                       </div>
+                      <button
+                        onClick={async () => {
+                          const likes = await toggleCommentLike(c.id);
+                          setCommentLikes(prev => ({ ...prev, [c.id]: likes }));
+                          setComments(prev => prev.map(comment =>
+                            comment.id === c.id ? { ...comment, likes: likes.length } : comment
+                          ));
+                        }}
+                        className={`text-xs px-1 transition-all ${
+                          (commentLikes[c.id] || []).includes(currentUserId)
+                            ? 'text-pink-500'
+                            : 'opacity-0 group-hover:opacity-100 text-slate-400 hover:text-pink-500'
+                        }`}
+                        title="Like comment"
+                      >
+                        {(commentLikes[c.id] || []).includes(currentUserId) ? '❤️' : '♡'}
+                        {(c.likes || 0) > 0 && ` ${c.likes}`}
+                      </button>
                       {c.userId === currentUserId && (
                         <button
                           onClick={() => handleDeleteComment(c.id)}
@@ -294,18 +328,35 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                           🗑️
                         </button>
                       )}
+                      {c.userId !== currentUserId && (
+                        <button
+                          onClick={() => { reportComment(c.id, 'inappropriate'); toast.success('Comment reported'); }}
+                          className="opacity-0 group-hover:opacity-100 text-xs text-slate-400 hover:text-amber-500 transition-all px-1"
+                          title="Report comment"
+                        >
+                          🚩
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
               <form onSubmit={handleAddComment} className="flex gap-2">
-                <input
-                  type="text"
-                  value={commentText}
-                  onChange={e => setCommentText(e.target.value)}
-                  placeholder="Send some support..."
-                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
-                />
+                <div className="flex-1 relative">
+                  <input
+                    type="text"
+                    value={commentText}
+                    onChange={e => setCommentText(e.target.value)}
+                    placeholder="Send some support..."
+                    maxLength={500}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
+                  />
+                  {commentText.length > 0 && (
+                    <span className={`absolute right-2 top-1/2 -translate-y-1/2 text-[10px] ${commentText.length > 450 ? 'text-amber-500' : 'text-slate-400'}`}>
+                      {commentText.length}/500
+                    </span>
+                  )}
+                </div>
                 <button
                   type="submit"
                   className="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"

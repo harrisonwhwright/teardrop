@@ -2,12 +2,25 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '@/lib/storage';
+import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest, acceptFriendRequest, declineFriendRequest, cancelFriendRequest, getFriendActivity } from '@/lib/storage';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 import Link from 'next/link';
+
+function timeAgo(dateStr) {
+  const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days}d ago`;
+  return new Date(dateStr).toLocaleDateString();
+}
 
 export default function FriendsPage() {
   return (
@@ -30,6 +43,7 @@ function FriendsContent() {
   const [ready, setReady] = useState(false);
   const [removingFriend, setRemovingFriend] = useState(null);
   const [deepLinkPrompt, setDeepLinkPrompt] = useState(null);
+  const [activity, setActivity] = useState({});
 
   useEffect(() => {
     async function init() {
@@ -43,6 +57,7 @@ function FriendsContent() {
       setFriends(currentFriends);
       const currentRequests = await getFriendRequests();
       setRequests(currentRequests);
+      setActivity(await getFriendActivity());
       setReady(true);
 
       // Handle deep link ?add=TD-XXXX
@@ -327,6 +342,11 @@ function FriendsContent() {
                   <Link href={`/user/${friend.friendCode}`} className="flex-1 min-w-0 hover:opacity-80 transition-opacity">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{friend.name}</p>
                     <p className="text-xs text-slate-400 font-mono">{friend.friendCode}</p>
+                    {activity[friend.friendCode] && (
+                      <p className="text-xs text-indigo-400">
+                        Last cried {timeAgo(activity[friend.friendCode])}
+                      </p>
+                    )}
                   </Link>
                   <button
                     onClick={() => setRemovingFriend(friend.friendCode)}

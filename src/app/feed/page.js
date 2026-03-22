@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry, getMyCries } from '@/lib/storage';
 import { calculateStats } from '@/lib/stats';
@@ -23,6 +23,10 @@ export default function FeedPage() {
   const [hasMore, setHasMore] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [streakInfo, setStreakInfo] = useState(null);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isPulling, setIsPulling] = useState(false);
+  const touchStartY = useRef(0);
+  const feedRef = useRef(null);
   const PAGE_SIZE = 20;
 
   const loadData = useCallback(async (showRefreshIndicator = false) => {
@@ -68,6 +72,14 @@ export default function FeedPage() {
       }
 
       setLoaded(true);
+
+      // Welcome back nudge after 24+ hours
+      const lastVisit = localStorage.getItem('teardrop_last_visit');
+      const now = Date.now();
+      if (lastVisit && now - parseInt(lastVisit) > 86400000) {
+        toast('Welcome back! How are you feeling today? 💧', { duration: 4000 });
+      }
+      localStorage.setItem('teardrop_last_visit', String(now));
     }
     init();
   }, [router, loadData]);
@@ -113,6 +125,29 @@ export default function FeedPage() {
   const handleDelete = async (cryId) => {
     await deleteCry(cryId);
     setAllCries(prev => prev.filter(c => c.id !== cryId));
+  };
+
+  const handleTouchStart = (e) => {
+    if (window.scrollY === 0) {
+      touchStartY.current = e.touches[0].clientY;
+      setIsPulling(true);
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (!isPulling) return;
+    const diff = e.touches[0].clientY - touchStartY.current;
+    if (diff > 0 && window.scrollY === 0) {
+      setPullDistance(Math.min(diff * 0.5, 80));
+    }
+  };
+
+  const handleTouchEnd = async () => {
+    if (pullDistance > 60) {
+      await loadData(true);
+    }
+    setPullDistance(0);
+    setIsPulling(false);
   };
 
   const handleFilterChange = (id) => {
@@ -162,7 +197,7 @@ export default function FeedPage() {
   ];
 
   return (
-    <div className="min-h-screen pb-20">
+    <div className="min-h-screen pb-20" ref={feedRef} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
       <PageHeader title="💧 Teardrop" subtitle="Your crying community">
         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 mt-3">
           {filters.map(f => (
@@ -190,6 +225,12 @@ export default function FeedPage() {
           />
         )}
       </PageHeader>
+
+        {pullDistance > 0 && (
+          <div className="flex justify-center py-2 transition-all" style={{ height: pullDistance }}>
+            <span className={`text-2xl ${pullDistance > 60 ? 'animate-spin' : ''}`}>💧</span>
+          </div>
+        )}
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-3">
         {/* Pull to refresh button */}
@@ -233,18 +274,18 @@ export default function FeedPage() {
 
         {filteredCries.length === 0 ? (
           <div className="text-center py-16">
-            <span className="text-5xl block mb-4">{searchQuery ? '🔍' : '🌤️'}</span>
-            <p className="text-slate-500 dark:text-slate-400">
+            <span className="text-5xl block mb-4">{searchQuery ? '🔍' : filter === 'mine' ? '📝' : filter === 'friends' ? '👥' : '🌍'}</span>
+            <p className="text-slate-500 dark:text-slate-400 font-medium">
               {searchQuery ? `No results for "${searchQuery}"` :
-               filter === 'mine' ? 'No cries logged yet.' :
-               filter === 'friends' ? 'No friend cries to show. Add some friends!' :
-               'No cries to show yet.'}
+               filter === 'mine' ? 'No cries logged yet' :
+               filter === 'friends' ? 'No friend activity yet' :
+               'No public cries yet'}
             </p>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-400 mt-1">
               {searchQuery ? 'Try a different search term.' :
-               filter === 'mine' ? 'Tap Log below to log your first cry.' :
-               filter === 'friends' ? 'Go to Friends to add people.' :
-               'Be the first to share!'}
+               filter === 'mine' ? 'Tap the + button to log your first cry' :
+               filter === 'friends' ? 'Add friends to see their cries here' :
+               'Be the first to share publicly!'}
             </p>
           </div>
         ) : (

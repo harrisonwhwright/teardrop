@@ -24,15 +24,18 @@ export async function getUser() {
     emoji: data.emoji,
     friendCode: data.friend_code,
     createdAt: data.created_at,
+    bio: data.bio || '',
   };
 }
 
 export async function saveUser(updates) {
   const userId = await getAuthUserId();
   if (!userId) return;
+  const payload = { name: sanitizeName(updates.name), emoji: updates.emoji };
+  if (updates.bio !== undefined) payload.bio = sanitizeText(updates.bio, 300);
   await getSupabase()
     .from('profiles')
-    .update({ name: sanitizeName(updates.name), emoji: updates.emoji })
+    .update(payload)
     .eq('id', userId);
 }
 
@@ -245,6 +248,7 @@ export async function getProfileByFriendCode(friendCode) {
     emoji: data.emoji,
     friendCode: data.friend_code,
     createdAt: data.created_at,
+    bio: data.bio || '',
   };
 }
 
@@ -322,6 +326,29 @@ export async function getFriends() {
       status: 'accepted',
     };
   });
+}
+
+export async function getFriendActivity() {
+  const userId = await getAuthUserId();
+  if (!userId) return {};
+  const friends = await getFriends();
+  const friendCodes = friends.map(f => f.friendCode);
+  if (friendCodes.length === 0) return {};
+
+  const { data } = await getSupabase()
+    .from('cries')
+    .select('user_id, created_at, profiles!cries_user_id_fkey(friend_code)')
+    .in('visibility', ['public', 'friends'])
+    .order('created_at', { ascending: false });
+
+  const activity = {};
+  (data || []).forEach(cry => {
+    const code = cry.profiles?.friend_code;
+    if (code && friendCodes.includes(code) && !activity[code]) {
+      activity[code] = cry.created_at;
+    }
+  });
+  return activity;
 }
 
 export async function removeFriend(friendCode) {
@@ -480,7 +507,7 @@ export async function cancelFriendRequest(friendCode) {
 export async function getComments(cryId) {
   const { data } = await getSupabase()
     .from('comments')
-    .select('*, profiles(name, emoji)')
+    .select('*, profiles(name, emoji), comment_likes(count)')
     .eq('cry_id', cryId)
     .order('created_at', { ascending: true });
   return (data || []).map(c => ({
@@ -490,6 +517,7 @@ export async function getComments(cryId) {
     userEmoji: c.profiles?.emoji ?? '😢',
     text: c.text,
     createdAt: c.created_at,
+    likes: c.comment_likes?.[0]?.count ?? 0,
   }));
 }
 
@@ -497,6 +525,19 @@ export async function deleteComment(commentId) {
   const userId = await getAuthUserId();
   if (!userId) return;
   await getSupabase().from('comments').delete().eq('id', commentId).eq('user_id', userId);
+}
+
+export async function reportComment(commentId, reason) {
+  const userId = await getAuthUserId();
+  if (!userId) return { error: 'Not logged in' };
+  const { error } = await getSupabase().from('reports').insert({
+    reporter_id: userId,
+    reported_comment_id: commentId,
+    reason: reason || 'inappropriate comment',
+    type: 'comment',
+  });
+  if (error) return { error: 'Failed to report' };
+  return { success: true };
 }
 
 export async function addComment(cryId, comment) {
@@ -510,6 +551,35 @@ export async function addComment(cryId, comment) {
     text: cleanText,
   });
   return getComments(cryId);
+}
+
+export async function toggleCommentLike(commentId) {
+  const userId = await getAuthUserId();
+  if (!userId) return {};
+  const supabase = getSupabase();
+
+  const { data: existing } = await supabase
+    .from('comment_likes')
+    .select('id')
+    .eq('comment_id', commentId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (existing) {
+    await supabase.from('comment_likes').delete().eq('id', existing.id);
+  } else {
+    await supabase.from('comment_likes').insert({ comment_id: commentId, user_id: userId });
+  }
+
+  return getCommentLikes(commentId);
+}
+
+export async function getCommentLikes(commentId) {
+  const { data } = await getSupabase()
+    .from('comment_likes')
+    .select('user_id')
+    .eq('comment_id', commentId);
+  return (data || []).map(l => l.user_id);
 }
 
 // ---- CUSTOM TRIGGERS ----

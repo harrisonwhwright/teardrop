@@ -43,23 +43,40 @@ export default function NotificationsPage() {
       const u = await getUser();
       if (!u) { router.replace('/login'); return; }
       const notifs = await getNotifications();
-      setNotifications(notifs);
+      const prefs = {
+        friend_request: localStorage.getItem('notif_friend_request') !== 'false',
+        friend_accepted: localStorage.getItem('notif_friend_accepted') !== 'false',
+        hug: localStorage.getItem('notif_hug') !== 'false',
+        comment: localStorage.getItem('notif_comment') !== 'false',
+      };
+      const filtered = notifs.filter(n => prefs[n.type] !== false);
+      setNotifications(filtered);
       await markNotificationsRead();
       setReady(true);
     }
     init();
 
+    function filterNotifs(notifs) {
+      const prefs = {
+        friend_request: localStorage.getItem('notif_friend_request') !== 'false',
+        friend_accepted: localStorage.getItem('notif_friend_accepted') !== 'false',
+        hug: localStorage.getItem('notif_hug') !== 'false',
+        comment: localStorage.getItem('notif_comment') !== 'false',
+      };
+      return notifs.filter(n => prefs[n.type] !== false);
+    }
+
     // Poll for new notifications every 30 seconds
     const interval = setInterval(async () => {
       const notifs = await getNotifications();
-      setNotifications(notifs);
+      setNotifications(filterNotifs(notifs));
       await markNotificationsRead();
     }, 30000);
 
     // Refresh on tab focus
     const handleFocus = async () => {
       const notifs = await getNotifications();
-      setNotifications(notifs);
+      setNotifications(filterNotifs(notifs));
       await markNotificationsRead();
     };
     window.addEventListener('focus', handleFocus);

@@ -347,12 +347,20 @@ export default function CryForm() {
 
       {/* Note */}
       <div>
-        <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Tell us more (optional)</label>
+        <div className="flex items-center justify-between mb-2">
+          <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Tell us more (optional)</label>
+          {triggerNote.length > 0 && (
+            <span className={`text-xs ${triggerNote.length > 900 ? 'text-amber-500' : 'text-slate-400'}`}>
+              {triggerNote.length}/1000
+            </span>
+          )}
+        </div>
         <textarea
           value={triggerNote}
           onChange={e => setTriggerNote(e.target.value)}
           placeholder="What happened? How did it feel?"
           rows={3}
+          maxLength={1000}
           className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 resize-none"
         />
       </div>

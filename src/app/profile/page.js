@@ -122,6 +122,7 @@ export default function ProfilePage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [editName, setEditName] = useState('');
   const [editEmoji, setEditEmoji] = useState('');
+  const [editBio, setEditBio] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -137,6 +138,18 @@ export default function ProfilePage() {
       setCalendarData(getCryCalendarData(userCries));
       const friends = await getFriends();
       setFriendCount(friends.length);
+
+      // Check for new achievement unlocks
+      const unlocked = getUnlockedAchievements(userCries);
+      const prevUnlocked = JSON.parse(localStorage.getItem('teardrop_achievements') || '[]');
+      const newAchievements = unlocked.filter(a => !prevUnlocked.includes(a.id));
+      if (newAchievements.length > 0) {
+        newAchievements.forEach(a => {
+          toast.success(`🏆 Achievement unlocked: ${a.emoji} ${a.title}!`, { duration: 4000 });
+        });
+        localStorage.setItem('teardrop_achievements', JSON.stringify(unlocked.map(a => a.id)));
+      }
+
       setReady(true);
     }
     init();
@@ -184,14 +197,14 @@ export default function ProfilePage() {
       <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
         <div className="flex items-center gap-4">
           <span
-            onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); }}
+            onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); setEditBio(user.bio || ''); }}
             className="w-16 h-16 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900 dark:to-purple-900 rounded-full flex items-center justify-center text-3xl shadow-sm cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-all"
           >
             {user.emoji}
           </span>
           <div>
             <h2
-              onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); }}
+              onClick={() => { setEditingProfile(true); setEditName(user.name); setEditEmoji(user.emoji); setEditBio(user.bio || ''); }}
               className="text-xl font-bold text-slate-800 dark:text-slate-200 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
             >
               {user.name} <span className="text-xs text-slate-400 font-normal">✏️</span>
@@ -199,6 +212,9 @@ export default function ProfilePage() {
             <p className="text-sm text-slate-400">
               Member since {new Date(user.createdAt).toLocaleDateString()}
             </p>
+            {user.bio && (
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{user.bio}</p>
+            )}
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs font-mono bg-indigo-50 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md">
                 {user.friendCode}
@@ -231,6 +247,14 @@ export default function ProfilePage() {
               maxLength={50}
               className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200"
             />
+            <textarea
+              value={editBio}
+              onChange={e => setEditBio(e.target.value)}
+              placeholder="Write a short bio..."
+              maxLength={300}
+              rows={2}
+              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 resize-none"
+            />
             <div className="grid grid-cols-6 gap-2">
               {EMOJI_OPTIONS.map(e => (
                 <button
@@ -257,8 +281,8 @@ export default function ProfilePage() {
               <button
                 onClick={async () => {
                   if (!editName.trim()) return;
-                  await saveUser({ name: editName.trim(), emoji: editEmoji });
-                  setUser(prev => ({ ...prev, name: editName.trim(), emoji: editEmoji }));
+                  await saveUser({ name: editName.trim(), emoji: editEmoji, bio: editBio.trim() });
+                  setUser(prev => ({ ...prev, name: editName.trim(), emoji: editEmoji, bio: editBio.trim() }));
                   setEditingProfile(false);
                   toast.success('Profile updated!');
                 }}

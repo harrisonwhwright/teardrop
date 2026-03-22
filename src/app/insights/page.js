@@ -107,6 +107,8 @@ export default function InsightsPage() {
   const [cries, setCries] = useState([]);
   const [ready, setReady] = useState(false);
   const [timeRange, setTimeRange] = useState('all');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -138,12 +140,18 @@ export default function InsightsPage() {
     const windowMs = getWindowMs(timeRange);
     const filteredCries = cries.filter(c => {
       if (timeRange === 'all') return true;
+      if (timeRange === 'custom') {
+        const d = new Date(c.createdAt);
+        if (customStart && d < new Date(customStart)) return false;
+        if (customEnd && d > new Date(customEnd + 'T23:59:59')) return false;
+        return true;
+      }
       return now - new Date(c.createdAt).getTime() < windowMs;
     });
 
     const previousCries = cries.filter(c => {
       const age = now - new Date(c.createdAt).getTime();
-      if (timeRange === 'all') return false;
+      if (timeRange === 'all' || timeRange === 'custom') return false;
       return age >= windowMs && age < windowMs * 2;
     });
 
@@ -197,7 +205,7 @@ export default function InsightsPage() {
     }
 
     return { filteredCries, previousCries, triggerData, intensityData, moodData, durationData, avgIntensity, prevAvgIntensity, topTrigger, photoCount, photoPct, longestGap, cryDays };
-  }, [cries, timeRange]);
+  }, [cries, timeRange, customStart, customEnd]);
 
   const { filteredCries, previousCries, triggerData, intensityData, moodData, durationData, avgIntensity, prevAvgIntensity, topTrigger, photoCount, photoPct, longestGap, cryDays } = insights;
 
@@ -206,6 +214,7 @@ export default function InsightsPage() {
     { id: '7d', label: '7 Days' },
     { id: '30d', label: '30 Days' },
     { id: '90d', label: '90 Days' },
+    { id: 'custom', label: 'Custom' },
   ];
 
   return (
@@ -226,6 +235,26 @@ export default function InsightsPage() {
             </button>
           ))}
         </div>
+        {timeRange === 'custom' && (
+          <div className="flex gap-2 mt-2 px-1">
+            <input
+              type="date"
+              value={customStart}
+              onChange={e => setCustomStart(e.target.value)}
+              max={customEnd || new Date().toISOString().split('T')[0]}
+              className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+            <span className="text-xs text-slate-400 self-center">to</span>
+            <input
+              type="date"
+              value={customEnd}
+              onChange={e => setCustomEnd(e.target.value)}
+              min={customStart}
+              max={new Date().toISOString().split('T')[0]}
+              className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            />
+          </div>
+        )}
       </PageHeader>
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-5">

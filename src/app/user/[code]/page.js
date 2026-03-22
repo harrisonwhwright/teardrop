@@ -138,6 +138,9 @@ export default function UserProfilePage() {
             <span className="text-xs font-mono bg-indigo-50 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md mt-1 inline-block">
               {profile.friendCode}
             </span>
+            {profile.bio && (
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">{profile.bio}</p>
+            )}
           </div>
         </div>
 
