@@ -65,10 +65,14 @@ export default function UserProfilePage() {
   }, [code, router]);
 
   const handleHug = async (cryId) => {
+    const wasHugged = !!hugs[cryId];
     const updated = await toggleHug(cryId);
     setHugs(updated);
     setCries(prev => prev.map(c => {
-      if (c.id === cryId) return { ...c, hugs: updated[cryId] ? c.hugs + 1 : Math.max(0, c.hugs - 1) };
+      if (c.id === cryId) {
+        const newHugs = wasHugged ? Math.max(0, c.hugs - 1) : c.hugs + 1;
+        return { ...c, hugs: newHugs };
+      }
       return c;
     }));
   };

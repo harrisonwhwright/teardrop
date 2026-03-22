@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { getMyCries, getUser } from '@/lib/storage';
 import { TRIGGERS, MOODS_AFTER, INTENSITY_LABELS, DURATIONS } from '@/lib/stats';
@@ -126,76 +126,80 @@ export default function InsightsPage() {
     </div>
   );
 
-  const now = Date.now();
-  const getWindowMs = (range) => {
-    if (range === '7d') return 7 * 86400000;
-    if (range === '30d') return 30 * 86400000;
-    if (range === '90d') return 90 * 86400000;
-    return Infinity;
-  };
+  const insights = useMemo(() => {
+    const now = Date.now();
+    const getWindowMs = (range) => {
+      if (range === '7d') return 7 * 86400000;
+      if (range === '30d') return 30 * 86400000;
+      if (range === '90d') return 90 * 86400000;
+      return Infinity;
+    };
 
-  const windowMs = getWindowMs(timeRange);
-  const filteredCries = cries.filter(c => {
-    if (timeRange === 'all') return true;
-    return now - new Date(c.createdAt).getTime() < windowMs;
-  });
+    const windowMs = getWindowMs(timeRange);
+    const filteredCries = cries.filter(c => {
+      if (timeRange === 'all') return true;
+      return now - new Date(c.createdAt).getTime() < windowMs;
+    });
 
-  // Previous period for comparison
-  const previousCries = cries.filter(c => {
-    const age = now - new Date(c.createdAt).getTime();
-    if (timeRange === 'all') return false;
-    return age >= windowMs && age < windowMs * 2;
-  });
+    const previousCries = cries.filter(c => {
+      const age = now - new Date(c.createdAt).getTime();
+      if (timeRange === 'all') return false;
+      return age >= windowMs && age < windowMs * 2;
+    });
 
-  const triggerCounts = {};
-  filteredCries.forEach(c => { triggerCounts[c.trigger] = (triggerCounts[c.trigger] || 0) + 1; });
-  const triggerData = Object.entries(triggerCounts).map(([id, count]) => {
-    const known = TRIGGERS.find(t => t.id === id);
-    const label = known ? `${known.emoji} ${known.label}` : `🏷️ ${id.replace(/^custom_/, '').replace(/_/g, ' ')}`;
-    return { label, value: count };
-  }).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
+    const triggerCounts = {};
+    filteredCries.forEach(c => { triggerCounts[c.trigger] = (triggerCounts[c.trigger] || 0) + 1; });
+    const triggerData = Object.entries(triggerCounts).map(([id, count]) => {
+      const known = TRIGGERS.find(t => t.id === id);
+      const label = known ? `${known.emoji} ${known.label}` : `🏷️ ${id.replace(/^custom_/, '').replace(/_/g, ' ')}`;
+      return { label, value: count };
+    }).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
 
-  const intensityCounts = [0, 0, 0, 0, 0, 0];
-  filteredCries.forEach(c => { intensityCounts[c.intensity] = (intensityCounts[c.intensity] || 0) + 1; });
-  const intensityData = [1, 2, 3, 4, 5].map(i => ({
-    label: `💧${i} ${INTENSITY_LABELS[i]}`,
-    value: intensityCounts[i] || 0,
-  }));
+    const intensityCounts = [0, 0, 0, 0, 0, 0];
+    filteredCries.forEach(c => { intensityCounts[c.intensity] = (intensityCounts[c.intensity] || 0) + 1; });
+    const intensityData = [1, 2, 3, 4, 5].map(i => ({
+      label: `💧${i} ${INTENSITY_LABELS[i]}`,
+      value: intensityCounts[i] || 0,
+    }));
 
-  const moodCounts = {};
-  filteredCries.forEach(c => { moodCounts[c.moodAfter] = (moodCounts[c.moodAfter] || 0) + 1; });
-  const moodData = MOODS_AFTER.map(m => ({
-    label: `${m.emoji} ${m.label}`,
-    value: moodCounts[m.id] || 0,
-  })).filter(d => d.value > 0);
+    const moodCounts = {};
+    filteredCries.forEach(c => { moodCounts[c.moodAfter] = (moodCounts[c.moodAfter] || 0) + 1; });
+    const moodData = MOODS_AFTER.map(m => ({
+      label: `${m.emoji} ${m.label}`,
+      value: moodCounts[m.id] || 0,
+    })).filter(d => d.value > 0);
 
-  const durationCounts = {};
-  filteredCries.forEach(c => { durationCounts[c.duration] = (durationCounts[c.duration] || 0) + 1; });
-  const durationData = DURATIONS.map(d => ({
-    label: `${d.emoji} ${d.label}`,
-    value: durationCounts[d.id] || 0,
-  })).filter(d => d.value > 0);
+    const durationCounts = {};
+    filteredCries.forEach(c => { durationCounts[c.duration] = (durationCounts[c.duration] || 0) + 1; });
+    const durationData = DURATIONS.map(d => ({
+      label: `${d.emoji} ${d.label}`,
+      value: durationCounts[d.id] || 0,
+    })).filter(d => d.value > 0);
 
-  const avgIntensity = filteredCries.length > 0
-    ? (filteredCries.reduce((s, c) => s + c.intensity, 0) / filteredCries.length).toFixed(1)
-    : '0';
-  const prevAvgIntensity = previousCries.length > 0
-    ? parseFloat((previousCries.reduce((s, c) => s + c.intensity, 0) / previousCries.length).toFixed(1))
-    : 0;
-  const topTrigger = triggerData[0];
-  const photoCount = filteredCries.filter(c => c.photo).length;
-  const photoPct = filteredCries.length > 0 ? Math.round((photoCount / filteredCries.length) * 100) : 0;
+    const avgIntensity = filteredCries.length > 0
+      ? (filteredCries.reduce((s, c) => s + c.intensity, 0) / filteredCries.length).toFixed(1)
+      : '0';
+    const prevAvgIntensity = previousCries.length > 0
+      ? parseFloat((previousCries.reduce((s, c) => s + c.intensity, 0) / previousCries.length).toFixed(1))
+      : 0;
+    const topTrigger = triggerData[0];
+    const photoCount = filteredCries.filter(c => c.photo).length;
+    const photoPct = filteredCries.length > 0 ? Math.round((photoCount / filteredCries.length) * 100) : 0;
 
-  // Longest cry-free streak
-  const cryDays = new Set(filteredCries.map(c => new Date(c.createdAt).toISOString().split('T')[0]));
-  let longestGap = 0;
-  if (filteredCries.length > 1) {
-    const sorted = [...cryDays].sort();
-    for (let i = 1; i < sorted.length; i++) {
-      const gap = Math.floor((new Date(sorted[i]) - new Date(sorted[i - 1])) / 86400000);
-      longestGap = Math.max(longestGap, gap - 1);
+    const cryDays = new Set(filteredCries.map(c => new Date(c.createdAt).toISOString().split('T')[0]));
+    let longestGap = 0;
+    if (filteredCries.length > 1) {
+      const sorted = [...cryDays].sort();
+      for (let i = 1; i < sorted.length; i++) {
+        const gap = Math.floor((new Date(sorted[i]) - new Date(sorted[i - 1])) / 86400000);
+        longestGap = Math.max(longestGap, gap - 1);
+      }
     }
-  }
+
+    return { filteredCries, previousCries, triggerData, intensityData, moodData, durationData, avgIntensity, prevAvgIntensity, topTrigger, photoCount, photoPct, longestGap, cryDays };
+  }, [cries, timeRange]);
+
+  const { filteredCries, previousCries, triggerData, intensityData, moodData, durationData, avgIntensity, prevAvgIntensity, topTrigger, photoCount, photoPct, longestGap, cryDays } = insights;
 
   const ranges = [
     { id: 'all', label: 'All Time' },

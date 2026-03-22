@@ -23,6 +23,7 @@ export default function EditCryPage() {
   const [moodAfter, setMoodAfter] = useState('');
   const [location, setLocation] = useState('');
   const [visibility, setVisibility] = useState('friends');
+  const [triggerLabel, setTriggerLabel] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -44,6 +45,7 @@ export default function EditCryPage() {
       setMoodAfter(data.moodAfter || '');
       setLocation(data.location || '');
       setVisibility(data.visibility || 'friends');
+      setTriggerLabel(data.triggerLabel || '');
       setLoading(false);
     }
     init();
@@ -57,6 +59,7 @@ export default function EditCryPage() {
     const result = await updateCry(params.id, {
       intensity,
       trigger: trigger || 'other',
+      triggerLabel: triggerLabel || null,
       triggerNote,
       duration: duration || 'minutes',
       moodAfter: moodAfter || 'neutral',

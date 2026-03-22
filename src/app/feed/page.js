@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry, getMyCries } from '@/lib/storage';
 import { calculateStats } from '@/lib/stats';
@@ -128,8 +128,10 @@ export default function FeedPage() {
     </div>
   );
 
-  const filteredCries = allCries.filter(cry => {
-    const isOwn = cry.userId === user?.id || cry.userFriendCode === user?.friendCode;
+  const filteredCries = useMemo(() => allCries.filter(cry => {
+    const uid = user?.id;
+    const ufc = user?.friendCode;
+    const isOwn = (uid && cry.userId === uid) || (ufc && cry.userFriendCode === ufc);
     const isFriend = friendCodes.has(cry.userFriendCode);
 
     if (filter === 'all') {
@@ -151,7 +153,7 @@ export default function FeedPage() {
     }
 
     return true;
-  });
+  }), [allCries, user, friendCodes, filter, searchQuery]);
 
   const filters = [
     { id: 'mine', label: 'Mine' },

@@ -35,8 +35,10 @@ function cleanup() {
 export function middleware(request) {
   cleanup();
 
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+  // Vercel sets x-real-ip reliably; x-forwarded-for can be spoofed by clients
+  const ip = request.ip ||
              request.headers.get('x-real-ip') ||
+             request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
              'unknown';
 
   const { pathname } = request.nextUrl;

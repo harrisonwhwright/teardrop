@@ -99,10 +99,12 @@ export async function addCry(cry) {
   if (cry.photoFile) {
     const ext = cry.photoFile.name?.split('.').pop() || 'jpg';
     const filename = `${userId}/${Date.now()}.${ext}`;
-    const { data: uploadData } = await supabase.storage
+    const { data: uploadData, error: uploadError } = await supabase.storage
       .from('cry-photos')
       .upload(filename, cry.photoFile, { contentType: cry.photoFile.type });
-    if (uploadData) {
+    if (uploadError) {
+      console.error('Photo upload failed:', uploadError);
+    } else if (uploadData) {
       const { data: urlData } = supabase.storage
         .from('cry-photos')
         .getPublicUrl(uploadData.path);
@@ -276,19 +278,25 @@ export async function toggleHug(cryId) {
   if (!userId) return {};
   const supabase = getSupabase();
 
-  const { data: existing } = await supabase
-    .from('hugs')
-    .select('cry_id')
-    .eq('user_id', userId)
-    .eq('cry_id', cryId)
-    .maybeSingle();
-
-  if (existing) {
-    await supabase.from('hugs').delete()
+  try {
+    const { data: existing } = await supabase
+      .from('hugs')
+      .select('cry_id')
       .eq('user_id', userId)
-      .eq('cry_id', cryId);
-  } else {
-    await supabase.from('hugs').insert({ user_id: userId, cry_id: cryId });
+      .eq('cry_id', cryId)
+      .maybeSingle();
+
+    if (existing) {
+      const { error } = await supabase.from('hugs').delete()
+        .eq('user_id', userId)
+        .eq('cry_id', cryId);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from('hugs').insert({ user_id: userId, cry_id: cryId });
+      if (error) throw error;
+    }
+  } catch (err) {
+    console.error('toggleHug failed:', err);
   }
 
   return getHugs();
@@ -328,8 +336,12 @@ export async function removeFriend(friendCode) {
     .single();
 
   if (friendProfile) {
+    const fid = friendProfile.id;
+    // Delete both directions of the friendship
     await supabase.from('friendships').delete()
-      .or(`and(requester_id.eq.${userId},addressee_id.eq.${friendProfile.id}),and(requester_id.eq.${friendProfile.id},addressee_id.eq.${userId})`);
+      .eq('requester_id', userId).eq('addressee_id', fid);
+    await supabase.from('friendships').delete()
+      .eq('requester_id', fid).eq('addressee_id', userId);
   }
 
   return getFriends();

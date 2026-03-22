@@ -48,6 +48,26 @@ export default function NotificationsPage() {
       setReady(true);
     }
     init();
+
+    // Poll for new notifications every 30 seconds
+    const interval = setInterval(async () => {
+      const notifs = await getNotifications();
+      setNotifications(notifs);
+      await markNotificationsRead();
+    }, 30000);
+
+    // Refresh on tab focus
+    const handleFocus = async () => {
+      const notifs = await getNotifications();
+      setNotifications(notifs);
+      await markNotificationsRead();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [router]);
 
   const handleDelete = async (id) => {

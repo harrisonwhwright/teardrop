@@ -79,8 +79,8 @@ export default function CryForm() {
   };
 
   const handleAddCustomTrigger = async () => {
-    const cleaned = newTriggerName.trim().replace(/[^a-zA-Z0-9 ]/g, '');
-    if (!cleaned || cleaned.length > 20) return;
+    const cleaned = newTriggerName.trim().replace(/[^a-zA-Z0-9 ]/g, '').trim();
+    if (!cleaned || cleaned.length < 1 || cleaned.length > 20) return;
     const updated = await addCustomTrigger(cleaned);
     setCustomTriggers(updated);
     setNewTriggerName('');
@@ -106,7 +106,10 @@ export default function CryForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
-    if (!checkRateLimit('addCry', 5000)) return;
+    if (!checkRateLimit('addCry', 5000)) {
+      toast('Please wait a moment before logging again', { duration: 2000 });
+      return;
+    }
     setSubmitting(true);
 
     let createdAt = null;
