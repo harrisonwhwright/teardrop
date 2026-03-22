@@ -138,6 +138,7 @@ export default function SingleCryPage() {
             onHug={handleHug}
             isOwn={cry.userId === userId}
             onDelete={handleDelete}
+            currentUserId={userId}
           />
         )}
       </div>

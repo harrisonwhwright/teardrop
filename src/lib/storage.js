@@ -473,11 +473,18 @@ export async function getComments(cryId) {
     .order('created_at', { ascending: true });
   return (data || []).map(c => ({
     id: c.id,
+    userId: c.user_id,
     userName: c.profiles?.name ?? 'Unknown',
     userEmoji: c.profiles?.emoji ?? '😢',
     text: c.text,
     createdAt: c.created_at,
   }));
+}
+
+export async function deleteComment(commentId) {
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase().from('comments').delete().eq('id', commentId).eq('user_id', userId);
 }
 
 export async function addComment(cryId, comment) {

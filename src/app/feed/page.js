@@ -259,6 +259,7 @@ export default function FeedPage() {
                   isOwn={isOwn}
                   isFriend={isFriend}
                   onDelete={handleDelete}
+                  currentUserId={user?.id}
                 />
               );
             })}

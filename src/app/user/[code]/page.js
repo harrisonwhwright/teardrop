@@ -203,6 +203,7 @@ export default function UserProfilePage() {
                       onHug={handleHug}
                       isOwn={false}
                       isFriend={true}
+                      currentUserId={currentUser?.id}
                     />
                   ))}
                 </div>

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment } from '@/lib/storage';
+import { getComments, addComment, deleteComment } from '@/lib/storage';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
 
@@ -34,7 +34,7 @@ function IntensityDrops({ level }) {
   );
 }
 
-export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete }) {
+export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete, currentUserId }) {
   const router = useRouter();
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState([]);
@@ -58,6 +58,14 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
       setLocalCommentCount(fetched.length);
     }
     setShowComments(!showComments);
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    await deleteComment(commentId);
+    const updated = comments.filter(c => c.id !== commentId);
+    setComments(updated);
+    setLocalCommentCount(updated.length);
+    toast.success('Comment deleted');
   };
 
   const handleAddComment = async (e) => {
@@ -270,13 +278,22 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete 
               {comments.length > 0 && (
                 <div className="space-y-2 mb-3">
                   {comments.map(c => (
-                    <div key={c.id} className="flex items-start gap-2">
+                    <div key={c.id} className="flex items-start gap-2 group">
                       <span className="text-sm">{c.userEmoji}</span>
-                      <div>
+                      <div className="flex-1">
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{c.userName}</span>
                         <span className="text-xs text-slate-400 ml-1.5">{timeAgo(c.createdAt)}</span>
                         <p className="text-sm text-slate-600 dark:text-slate-300">{c.text}</p>
                       </div>
+                      {c.userId === currentUserId && (
+                        <button
+                          onClick={() => handleDeleteComment(c.id)}
+                          className="opacity-0 group-hover:opacity-100 text-xs text-slate-400 hover:text-red-500 transition-all px-1"
+                          title="Delete comment"
+                        >
+                          🗑️
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
