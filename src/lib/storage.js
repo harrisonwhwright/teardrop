@@ -1,6 +1,22 @@
 import { getSupabase } from './supabase';
 import { sanitizeText, sanitizeName, sanitizeComment, sanitizeLocation, validateIntensity } from './sanitize';
 
+// ---- Retry wrapper for Supabase calls ----
+async function withRetry(fn, maxRetries = 3, baseDelay = 500) {
+  let lastError;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries - 1) {
+        await new Promise(r => setTimeout(r, baseDelay * Math.pow(2, attempt)));
+      }
+    }
+  }
+  throw lastError;
+}
+
 // ---- Helper: get current auth user ID ----
 async function getAuthUserId() {
   const { data: { user } } = await getSupabase().auth.getUser();
@@ -10,22 +26,24 @@ async function getAuthUserId() {
 // ---- USER / PROFILE ----
 
 export async function getUser() {
-  const userId = await getAuthUserId();
-  if (!userId) return null;
-  const { data } = await getSupabase()
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .single();
-  if (!data) return null;
-  return {
-    id: data.id,
-    name: data.name,
-    emoji: data.emoji,
-    friendCode: data.friend_code,
-    createdAt: data.created_at,
-    bio: data.bio || '',
-  };
+  return withRetry(async () => {
+    const userId = await getAuthUserId();
+    if (!userId) return null;
+    const { data } = await getSupabase()
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .single();
+    if (!data) return null;
+    return {
+      id: data.id,
+      name: data.name,
+      emoji: data.emoji,
+      friendCode: data.friend_code,
+      createdAt: data.created_at,
+      bio: data.bio || '',
+    };
+  });
 }
 
 export async function saveUser(updates) {
@@ -68,26 +86,29 @@ function mapCryFromDb(row) {
 }
 
 export async function getCries(limit = 20, offset = 0) {
-  const userId = await getAuthUserId();
-  if (!userId) return [];
-  // RLS handles visibility — this returns all cries the user is allowed to see
-  const { data, error } = await getSupabase()
-    .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
-    .order('created_at', { ascending: false })
-    .range(offset, offset + limit - 1);
-  return (data || []).map(mapCryFromDb);
+  return withRetry(async () => {
+    const userId = await getAuthUserId();
+    if (!userId) return [];
+    const { data, error } = await getSupabase()
+      .from('cries')
+      .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+    return (data || []).map(mapCryFromDb);
+  });
 }
 
 export async function getMyCries() {
-  const userId = await getAuthUserId();
-  if (!userId) return [];
-  const { data, error } = await getSupabase()
-    .from('cries')
-    .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-  return (data || []).map(mapCryFromDb);
+  return withRetry(async () => {
+    const userId = await getAuthUserId();
+    if (!userId) return [];
+    const { data, error } = await getSupabase()
+      .from('cries')
+      .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    return (data || []).map(mapCryFromDb);
+  });
 }
 
 export async function addCry(cry) {
@@ -179,8 +200,9 @@ export async function updateCry(id, updates) {
 
 export async function deleteCry(id) {
   const userId = await getAuthUserId();
-  if (!userId) return;
-  await getSupabase().from('cries').delete().eq('id', id).eq('user_id', userId);
+  if (!userId) return false;
+  const { error } = await getSupabase().from('cries').delete().eq('id', id).eq('user_id', userId);
+  return !error;
 }
 
 // ---- REPORTS / BLOCKS ----
@@ -206,9 +228,9 @@ export async function blockUser(blockedUserId) {
   });
   if (error) return { error: error.message };
   // Also remove friendship if it exists (both directions)
-  await supabase.from('friendships').delete()
+  await getSupabase().from('friendships').delete()
     .eq('requester_id', userId).eq('addressee_id', blockedUserId);
-  await supabase.from('friendships').delete()
+  await getSupabase().from('friendships').delete()
     .eq('requester_id', blockedUserId).eq('addressee_id', userId);
   return { error: null };
 }
@@ -269,15 +291,17 @@ export async function getUserCries(userId) {
 // ---- HUGS ----
 
 export async function getHugs() {
-  const userId = await getAuthUserId();
-  if (!userId) return {};
-  const { data } = await getSupabase()
-    .from('hugs')
-    .select('cry_id')
-    .eq('user_id', userId);
-  const map = {};
-  (data || []).forEach(h => { map[h.cry_id] = true; });
-  return map;
+  return withRetry(async () => {
+    const userId = await getAuthUserId();
+    if (!userId) return {};
+    const { data } = await getSupabase()
+      .from('hugs')
+      .select('cry_id')
+      .eq('user_id', userId);
+    const map = {};
+    (data || []).forEach(h => { map[h.cry_id] = true; });
+    return map;
+  });
 }
 
 export async function toggleHug(cryId) {
@@ -312,22 +336,24 @@ export async function toggleHug(cryId) {
 // ---- FRIENDS ----
 
 export async function getFriends() {
-  const userId = await getAuthUserId();
-  if (!userId) return [];
-  const { data } = await getSupabase()
-    .from('friendships')
-    .select('*, requester:profiles!friendships_requester_id_fkey(*), addressee:profiles!friendships_addressee_id_fkey(*)')
-    .eq('status', 'accepted')
-    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
-  return (data || []).map(f => {
-    const friend = f.requester_id === userId ? f.addressee : f.requester;
-    return {
-      friendCode: friend.friend_code,
-      name: friend.name,
-      emoji: friend.emoji,
-      addedAt: f.created_at,
-      status: 'accepted',
-    };
+  return withRetry(async () => {
+    const userId = await getAuthUserId();
+    if (!userId) return [];
+    const { data } = await getSupabase()
+      .from('friendships')
+      .select('*, requester:profiles!friendships_requester_id_fkey(*), addressee:profiles!friendships_addressee_id_fkey(*)')
+      .eq('status', 'accepted')
+      .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+    return (data || []).map(f => {
+      const friend = f.requester_id === userId ? f.addressee : f.requester;
+      return {
+        friendCode: friend.friend_code,
+        name: friend.name,
+        emoji: friend.emoji,
+        addedAt: f.created_at,
+        status: 'accepted',
+      };
+    });
   });
 }
 
@@ -522,21 +548,24 @@ export async function cancelFriendRequest(friendCode) {
 
 // ---- COMMENTS ----
 
-export async function getComments(cryId) {
-  const { data } = await getSupabase()
-    .from('comments')
-    .select('*, profiles(name, emoji), comment_likes(count)')
-    .eq('cry_id', cryId)
-    .order('created_at', { ascending: true });
-  return (data || []).map(c => ({
-    id: c.id,
-    userId: c.user_id,
-    userName: c.profiles?.name ?? 'Unknown',
-    userEmoji: c.profiles?.emoji ?? '😢',
-    text: c.text,
-    createdAt: c.created_at,
-    likes: c.comment_likes?.[0]?.count ?? 0,
-  }));
+export async function getComments(cryId, limit = 50, offset = 0) {
+  return withRetry(async () => {
+    const { data } = await getSupabase()
+      .from('comments')
+      .select('*, profiles(name, emoji), comment_likes(count)')
+      .eq('cry_id', cryId)
+      .order('created_at', { ascending: true })
+      .range(offset, offset + limit - 1);
+    return (data || []).map(c => ({
+      id: c.id,
+      userId: c.user_id,
+      userName: c.profiles?.name ?? 'Unknown',
+      userEmoji: c.profiles?.emoji ?? '😢',
+      text: c.text,
+      createdAt: c.created_at,
+      likes: c.comment_likes?.[0]?.count ?? 0,
+    }));
+  });
 }
 
 export async function deleteComment(commentId) {
@@ -573,20 +602,24 @@ export async function addComment(cryId, comment) {
 
 export async function toggleCommentLike(commentId) {
   const userId = await getAuthUserId();
-  if (!userId) return {};
+  if (!userId) return [];
   const supabase = getSupabase();
 
-  const { data: existing } = await supabase
-    .from('comment_likes')
-    .select('id')
-    .eq('comment_id', commentId)
-    .eq('user_id', userId)
-    .maybeSingle();
+  try {
+    const { data: existing } = await supabase
+      .from('comment_likes')
+      .select('id')
+      .eq('comment_id', commentId)
+      .eq('user_id', userId)
+      .maybeSingle();
 
-  if (existing) {
-    await supabase.from('comment_likes').delete().eq('id', existing.id);
-  } else {
-    await supabase.from('comment_likes').insert({ comment_id: commentId, user_id: userId });
+    if (existing) {
+      await supabase.from('comment_likes').delete().eq('id', existing.id);
+    } else {
+      await supabase.from('comment_likes').insert({ comment_id: commentId, user_id: userId });
+    }
+  } catch (err) {
+    console.error('toggleCommentLike failed:', err);
   }
 
   return getCommentLikes(commentId);

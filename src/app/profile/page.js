@@ -123,6 +123,7 @@ export default function ProfilePage() {
   const [editEmoji, setEditEmoji] = useState('');
   const [editBio, setEditBio] = useState('');
   const [calendarDateFilter, setCalendarDateFilter] = useState(null);
+  const [celebratingAchievement, setCelebratingAchievement] = useState(null);
 
   useEffect(() => {
     async function init() {
@@ -144,10 +145,14 @@ export default function ProfilePage() {
       const prevUnlocked = JSON.parse(localStorage.getItem('teardrop_achievements') || '[]');
       const newAchievements = unlocked.filter(a => !prevUnlocked.includes(a.id));
       if (newAchievements.length > 0) {
-        newAchievements.forEach(a => {
-          toast.success(`🏆 Achievement unlocked: ${a.emoji} ${a.title}!`, { duration: 4000 });
-        });
         localStorage.setItem('teardrop_achievements', JSON.stringify(unlocked.map(a => a.id)));
+        // Show celebration for the first new achievement
+        setCelebratingAchievement(newAchievements[0]);
+        // Queue remaining achievements
+        newAchievements.slice(1).forEach((a, i) => {
+          setTimeout(() => setCelebratingAchievement(a), (i + 1) * 3500);
+        });
+        setTimeout(() => setCelebratingAchievement(null), newAchievements.length * 3500);
       }
 
       setReady(true);
@@ -383,6 +388,46 @@ export default function ProfilePage() {
       </div>
 
       <Navbar />
+
+      {/* Achievement Celebration Overlay */}
+      {celebratingAchievement && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-in fade-in duration-300"
+          onClick={() => setCelebratingAchievement(null)}
+        >
+          <div className="relative" onClick={e => e.stopPropagation()}>
+            {/* Particle burst */}
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <span
+                  key={i}
+                  className="absolute text-2xl animate-ping"
+                  style={{
+                    animationDelay: `${i * 100}ms`,
+                    animationDuration: '1.5s',
+                    transform: `rotate(${i * 30}deg) translateY(-60px)`,
+                  }}
+                >
+                  {['✨', '🎉', '🌟', '💫'][i % 4]}
+                </span>
+              ))}
+            </div>
+            <div className="bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-2xl text-center max-w-xs mx-4 border-2 border-indigo-200 dark:border-indigo-700 relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500" />
+              <p className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 uppercase tracking-wider mb-2">Achievement Unlocked!</p>
+              <span className="text-6xl block mb-3 animate-bounce">{celebratingAchievement.emoji}</span>
+              <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 mb-1">{celebratingAchievement.title}</h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{celebratingAchievement.desc}</p>
+              <button
+                onClick={() => setCelebratingAchievement(null)}
+                className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors"
+              >
+                Awesome!
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -138,16 +138,30 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
   const visibilityInfo = VISIBILITY_OPTIONS.find(v => v.id === cry.visibility);
   const hugCount = cry.hugs || 0;
 
+  const [commentPage, setCommentPage] = useState(0);
+  const [hasMoreComments, setHasMoreComments] = useState(false);
+  const COMMENT_LIMIT = 50;
+
   const toggleComments = async () => {
     if (!showComments) {
       setLoadingComments(true);
       setFriendsCache(null);
-      const fetched = await getComments(cry.id);
+      setCommentPage(0);
+      const fetched = await getComments(cry.id, COMMENT_LIMIT, 0);
       setComments(fetched);
       setLocalCommentCount(fetched.length);
+      setHasMoreComments(fetched.length === COMMENT_LIMIT);
       setLoadingComments(false);
     }
     setShowComments(!showComments);
+  };
+
+  const loadMoreComments = async () => {
+    const nextPage = commentPage + 1;
+    const more = await getComments(cry.id, COMMENT_LIMIT, nextPage * COMMENT_LIMIT);
+    setComments(prev => [...prev, ...more]);
+    setCommentPage(nextPage);
+    setHasMoreComments(more.length === COMMENT_LIMIT);
   };
 
   const handleDeleteComment = async (commentId) => {
@@ -400,9 +414,10 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                       <button
                         onClick={async () => {
                           const likes = await toggleCommentLike(c.id);
-                          setCommentLikes(prev => ({ ...prev, [c.id]: likes }));
+                          const likeArr = Array.isArray(likes) ? likes : [];
+                          setCommentLikes(prev => ({ ...prev, [c.id]: likeArr }));
                           setComments(prev => prev.map(comment =>
-                            comment.id === c.id ? { ...comment, likes: likes.length } : comment
+                            comment.id === c.id ? { ...comment, likes: likeArr.length } : comment
                           ));
                         }}
                         className={`text-xs px-1 transition-all ${
@@ -436,6 +451,14 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                     </div>
                   ))}
                 </div>
+              )}
+              {hasMoreComments && (
+                <button
+                  onClick={loadMoreComments}
+                  className="w-full py-2 text-xs text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg transition-colors mb-2"
+                >
+                  Load more comments
+                </button>
               )}
               <form onSubmit={handleAddComment} className="flex gap-2">
                 <div className="flex-1 relative">

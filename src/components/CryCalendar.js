@@ -41,9 +41,9 @@ export default function CryCalendar({ calendarData, onDateClick }) {
 
   function getBgColor(count) {
     if (count === 0) return 'bg-slate-100 dark:bg-slate-700';
-    if (count === 1) return 'bg-indigo-200 dark:bg-indigo-400';
-    if (count === 2) return 'bg-indigo-400 dark:bg-indigo-500';
-    return 'bg-indigo-600 dark:bg-indigo-300';
+    if (count === 1) return 'bg-indigo-200 dark:bg-indigo-800';
+    if (count === 2) return 'bg-indigo-400 dark:bg-indigo-600';
+    return 'bg-indigo-600 dark:bg-indigo-400';
   }
 
   const handleClick = (day) => {
@@ -97,9 +97,9 @@ export default function CryCalendar({ calendarData, onDateClick }) {
       <div className="flex items-center gap-1 mt-2 justify-end">
         <span className="text-[10px] text-slate-400 dark:text-slate-500">Less</span>
         <div className="w-3 h-3 rounded-sm bg-slate-100 dark:bg-slate-700" />
-        <div className="w-3 h-3 rounded-sm bg-indigo-200 dark:bg-indigo-400" />
-        <div className="w-3 h-3 rounded-sm bg-indigo-400 dark:bg-indigo-500" />
-        <div className="w-3 h-3 rounded-sm bg-indigo-600 dark:bg-indigo-300" />
+        <div className="w-3 h-3 rounded-sm bg-indigo-200 dark:bg-indigo-800" />
+        <div className="w-3 h-3 rounded-sm bg-indigo-400 dark:bg-indigo-600" />
+        <div className="w-3 h-3 rounded-sm bg-indigo-600 dark:bg-indigo-400" />
         <span className="text-[10px] text-slate-400 dark:text-slate-500">More</span>
       </div>
     </div>

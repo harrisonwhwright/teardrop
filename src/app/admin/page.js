@@ -51,6 +51,37 @@ export default function AdminPage() {
     toast.success('Report deleted');
   };
 
+  const handleBlockUser = async (report) => {
+    const reportedUserId = report.reported_user_id;
+    if (!reportedUserId) { toast.error('No user to block'); return; }
+    // Insert block record (admin-level block)
+    const { error } = await getSupabase()
+      .from('blocked_users')
+      .upsert({ blocker_id: report.reporter_id, blocked_id: reportedUserId });
+    if (error) {
+      toast.error('Failed to block user');
+      return;
+    }
+    await handleResolve(report.id);
+    toast.success(`Blocked ${report.reported?.name || 'user'}`);
+  };
+
+  const handleDeleteContent = async (report) => {
+    const reportedUserId = report.reported_user_id;
+    if (!reportedUserId) { toast.error('No content to delete'); return; }
+    // Delete all cries from the reported user
+    const { error } = await getSupabase()
+      .from('cries')
+      .delete()
+      .eq('user_id', reportedUserId);
+    if (error) {
+      toast.error('Failed to delete content');
+      return;
+    }
+    await handleResolve(report.id);
+    toast.success(`Deleted all content from ${report.reported?.name || 'user'}`);
+  };
+
   if (!ready || !isAdmin) return null;
 
   const pending = reports.filter(r => !r.resolved);
@@ -97,12 +128,24 @@ export default function AdminPage() {
                 Resolve
               </button>
               <button
-                onClick={() => handleDelete(report.id)}
+                onClick={() => handleBlockUser(report)}
+                className="flex-1 py-2 bg-orange-500 text-white rounded-xl text-sm font-medium hover:bg-orange-600 transition-colors"
+              >
+                Block User
+              </button>
+              <button
+                onClick={() => handleDeleteContent(report)}
                 className="flex-1 py-2 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors"
               >
-                Delete
+                Delete Content
               </button>
             </div>
+            <button
+              onClick={() => handleDelete(report.id)}
+              className="w-full mt-2 py-1.5 text-xs text-slate-400 hover:text-red-500 transition-colors"
+            >
+              Dismiss Report
+            </button>
           </div>
         ))}
 

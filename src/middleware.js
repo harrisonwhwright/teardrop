@@ -21,14 +21,14 @@ function rateLimit(ip, limit = 60, windowMs = 60000) {
   return { limited: false, remaining: limit - entry.count };
 }
 
-// Clean up old entries every 5 minutes
+// Clean up old entries every 60 seconds
 let lastCleanup = Date.now();
 function cleanup() {
   const now = Date.now();
-  if (now - lastCleanup < 300000) return;
+  if (now - lastCleanup < 60000) return;
   lastCleanup = now;
   for (const [key, entry] of rateLimitMap) {
-    if (now - entry.start > 120000) rateLimitMap.delete(key);
+    if (now - entry.start > 60000) rateLimitMap.delete(key);
   }
 }
 

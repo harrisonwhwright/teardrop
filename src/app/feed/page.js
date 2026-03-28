@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getCries, getUser, getHugs, toggleHug, getFriends, deleteCry, getMyCries } from '@/lib/storage';
+import { getSupabase } from '@/lib/supabase';
 import { calculateStats } from '@/lib/stats';
 import CryCard from '@/components/CryCard';
 import Navbar from '@/components/Navbar';
@@ -89,12 +90,22 @@ export default function FeedPage() {
     init();
   }, [router, loadData]);
 
-  // Auto-refresh every 60 seconds when on friends/everyone tab
+  // Real-time feed updates via Supabase subscription
   useEffect(() => {
-    if (!loaded || filter === 'mine') return;
-    const interval = setInterval(() => loadData(false), 60000);
-    return () => clearInterval(interval);
-  }, [loaded, filter, loadData]);
+    if (!loaded || !user) return;
+    const channel = getSupabase()
+      .channel('feed-cries')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'cries',
+      }, () => {
+        loadData(false);
+      })
+      .subscribe();
+
+    return () => { channel.unsubscribe(); };
+  }, [loaded, user, loadData]);
 
   // Refresh on tab focus
   useEffect(() => {
@@ -128,7 +139,11 @@ export default function FeedPage() {
   };
 
   const handleDelete = async (cryId) => {
-    await deleteCry(cryId);
+    const success = await deleteCry(cryId);
+    if (success === false) {
+      toast.error('Failed to delete cry');
+      return;
+    }
     setAllCries(prev => prev.filter(c => c.id !== cryId));
   };
 

@@ -124,20 +124,29 @@ export default function CryForm() {
   const visibleDefaults = DEFAULT_TRIGGERS.filter(t => t.id !== 'other' && !hiddenTriggers.includes(t.id));
   const allTriggers = [...visibleDefaults, ...customTriggers, DEFAULT_TRIGGERS.find(t => t.id === 'other')];
 
+  const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
+
   const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type) && !file.name.match(/\.(jpg|jpeg|png|gif|webp|heic|heif)$/i)) {
+      toast.error('Please select an image file (JPEG, PNG, GIF, or WebP)');
+      return;
+    }
     if (file.size > 10 * 1024 * 1024) {
-      alert('Photo must be under 10MB');
+      toast.error('Photo must be under 10MB');
       return;
     }
     // Compress before storing
-    const compressed = await compressImage(file);
-    setPhotoFile(compressed);
-    // Create preview
-    const reader = new FileReader();
-    reader.onload = (ev) => setPhotoPreview(ev.target.result);
-    reader.readAsDataURL(compressed);
+    try {
+      const compressed = await compressImage(file);
+      setPhotoFile(compressed);
+      const reader = new FileReader();
+      reader.onload = (ev) => setPhotoPreview(ev.target.result);
+      reader.readAsDataURL(compressed);
+    } catch {
+      toast.error('Failed to process image. Try a different file.');
+    }
   };
 
   const removePhoto = () => {
@@ -171,13 +180,32 @@ export default function CryForm() {
     setHiddenTriggers(updated);
   };
 
+  const [validationError, setValidationError] = useState('');
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setValidationError('');
     if (submitting) return;
+
+    // Inline validation
+    if (!trigger) {
+      setValidationError('Please select what triggered your cry');
+      return;
+    }
+
     if (!checkRateLimit('addCry', 5000)) {
       toast('Please wait a moment before logging again', { duration: 2000 });
       return;
     }
+
+    // Duplicate detection: check if a very similar cry was logged in the last 2 minutes
+    const lastCryTime = localStorage.getItem('teardrop_last_cry_time');
+    const lastCryTrigger = localStorage.getItem('teardrop_last_cry_trigger');
+    if (lastCryTime && Date.now() - parseInt(lastCryTime) < 120000 && lastCryTrigger === (trigger || 'other')) {
+      const confirmed = window.confirm('You just logged a similar cry. Log another one?');
+      if (!confirmed) return;
+    }
+
     setSubmitting(true);
 
     let createdAt = null;
@@ -218,6 +246,10 @@ export default function CryForm() {
       setSubmitting(false);
       return;
     }
+
+    // Track for duplicate detection
+    localStorage.setItem('teardrop_last_cry_time', String(Date.now()));
+    localStorage.setItem('teardrop_last_cry_trigger', finalTrigger);
 
     setSubmitted(true);
     setTimeout(() => router.push('/feed'), 1000);
@@ -547,6 +579,9 @@ export default function CryForm() {
       </div>
 
       {/* Submit */}
+      {validationError && (
+        <p className="text-sm text-red-500 text-center font-medium">{validationError}</p>
+      )}
       <button
         type="submit"
         disabled={submitting}

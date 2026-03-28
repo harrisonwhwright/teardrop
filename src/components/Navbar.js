@@ -25,8 +25,13 @@ export default function Navbar() {
         const requests = await getFriendRequests();
         const incoming = requests.filter(r => r.direction === 'incoming' && r.status === 'pending');
         setRequestCount(incoming.length);
-        const count = await getUnreadNotificationCount();
-        setUnreadNotifCount(count);
+        // Clear badge instantly when visiting notifications
+        if (pathname === '/notifications') {
+          setUnreadNotifCount(0);
+        } else {
+          const count = await getUnreadNotificationCount();
+          setUnreadNotifCount(count);
+        }
       } catch {
         // Not logged in
       }
@@ -67,7 +72,7 @@ export default function Navbar() {
   }, []);
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-t border-slate-200 dark:border-slate-700 z-50">
+    <nav className="fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-t border-slate-200 dark:border-slate-700 z-40">
       <div className="max-w-lg mx-auto flex justify-around items-center h-16">
         {navItems.map(item => {
           const isActive = pathname === item.href;
