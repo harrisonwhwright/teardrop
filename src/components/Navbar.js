@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { getFriendRequests } from '@/lib/storage';
+import { getFriendRequests, getUnreadNotificationCount } from '@/lib/storage';
+import { getSupabase } from '@/lib/supabase';
 
 const navItems = [
   { href: '/feed', label: 'Feed', icon: '💧' },
@@ -16,6 +17,7 @@ const navItems = [
 export default function Navbar() {
   const pathname = usePathname();
   const [requestCount, setRequestCount] = useState(0);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   useEffect(() => {
     async function check() {
@@ -23,12 +25,46 @@ export default function Navbar() {
         const requests = await getFriendRequests();
         const incoming = requests.filter(r => r.direction === 'incoming' && r.status === 'pending');
         setRequestCount(incoming.length);
+        const count = await getUnreadNotificationCount();
+        setUnreadNotifCount(count);
       } catch {
         // Not logged in
       }
     }
     check();
   }, [pathname]);
+
+  // Real-time subscription for notification badge
+  useEffect(() => {
+    let channel = null;
+
+    async function setupRealtime() {
+      try {
+        const { data: { user } } = await getSupabase().auth.getUser();
+        if (!user) return;
+
+        channel = getSupabase()
+          .channel('navbar-notifications')
+          .on('postgres_changes', {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+            filter: `user_id=eq.${user.id}`,
+          }, async () => {
+            const count = await getUnreadNotificationCount();
+            setUnreadNotifCount(count);
+          })
+          .subscribe();
+      } catch {
+        // Not logged in
+      }
+    }
+    setupRealtime();
+
+    return () => {
+      if (channel) channel.unsubscribe();
+    };
+  }, []);
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-lg border-t border-slate-200 dark:border-slate-700 z-50">

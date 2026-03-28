@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { getMyCries, getUser, getFriends, saveUser } from '@/lib/storage';
 import { calculateStats, getCryCalendarData, TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
 import StatsPanel from '@/components/StatsPanel';
@@ -12,21 +13,9 @@ import { getUnlockedAchievements, getLockedAchievements } from '@/lib/achievemen
 import { ProfileSkeleton } from '@/components/Skeleton';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { timeAgo } from '@/lib/timeAgo';
 
 const EMOJI_OPTIONS = ['😢', '🥺', '💧', '🌸', '🌙', '🦋', '🎭', '🌊', '🎵', '💜', '🌧️', '✨'];
-
-function timeAgo(dateStr) {
-  const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 function resolveTrigger(cry) {
   const match = TRIGGERS.find(t => t.id === cry.trigger);
@@ -59,7 +48,7 @@ function HistoryItem({ cry }) {
               <span className="text-xs" title={vis.desc}>{vis.emoji}</span>
             )}
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             {new Date(cry.createdAt).toLocaleDateString()} at{' '}
             {new Date(cry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </p>
@@ -79,7 +68,17 @@ function HistoryItem({ cry }) {
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 mb-2">{cry.triggerNote}</p>
           )}
           {cry.photo && (
-            <img src={cry.photo} alt="" className="w-full object-contain max-h-64 rounded-lg bg-slate-50 dark:bg-slate-900 my-2" />
+            <div className="relative w-full max-h-64 bg-slate-50 dark:bg-slate-900 my-2 rounded-lg overflow-hidden">
+              <Image
+                src={cry.photo}
+                alt=""
+                width={600}
+                height={300}
+                className="w-full object-contain max-h-64"
+                loading="lazy"
+                sizes="(max-width: 512px) 100vw, 512px"
+              />
+            </div>
           )}
           <div className="flex flex-wrap gap-2 mt-2">
             {trigger && (
@@ -123,6 +122,7 @@ export default function ProfilePage() {
   const [editName, setEditName] = useState('');
   const [editEmoji, setEditEmoji] = useState('');
   const [editBio, setEditBio] = useState('');
+  const [calendarDateFilter, setCalendarDateFilter] = useState(null);
 
   useEffect(() => {
     async function init() {
@@ -170,15 +170,21 @@ export default function ProfilePage() {
     </div>
   );
 
-  const filteredCries = searchQuery.trim()
-    ? cries.filter(c => {
-        const q = searchQuery.toLowerCase();
-        return (c.triggerNote?.toLowerCase().includes(q) ||
-                c.trigger?.toLowerCase().includes(q) ||
-                c.triggerLabel?.toLowerCase().includes(q) ||
-                c.location?.toLowerCase().includes(q));
-      })
-    : cries;
+  const filteredCries = cries.filter(c => {
+    if (calendarDateFilter) {
+      const d = new Date(c.createdAt);
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (dateStr !== calendarDateFilter) return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (c.triggerNote?.toLowerCase().includes(q) ||
+              c.trigger?.toLowerCase().includes(q) ||
+              c.triggerLabel?.toLowerCase().includes(q) ||
+              c.location?.toLowerCase().includes(q));
+    }
+    return true;
+  });
 
   const visibleCries = showAll ? filteredCries : filteredCries.slice(0, 5);
   const hasMore = filteredCries.length > 5;
@@ -209,7 +215,7 @@ export default function ProfilePage() {
             >
               {user.name} <span className="text-xs text-slate-400 font-normal">✏️</span>
             </h2>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-500">
               Member since {new Date(user.createdAt).toLocaleDateString()}
             </p>
             {user.bio && (
@@ -281,10 +287,14 @@ export default function ProfilePage() {
               <button
                 onClick={async () => {
                   if (!editName.trim()) return;
-                  await saveUser({ name: editName.trim(), emoji: editEmoji, bio: editBio.trim() });
-                  setUser(prev => ({ ...prev, name: editName.trim(), emoji: editEmoji, bio: editBio.trim() }));
-                  setEditingProfile(false);
-                  toast.success('Profile updated!');
+                  try {
+                    await saveUser({ name: editName.trim(), emoji: editEmoji, bio: editBio.trim() });
+                    setUser(prev => ({ ...prev, name: editName.trim(), emoji: editEmoji, bio: editBio.trim() }));
+                    setEditingProfile(false);
+                    toast.success('Profile updated!');
+                  } catch {
+                    toast.error('Failed to save profile. Please try again.');
+                  }
                 }}
                 className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition-colors"
               >
@@ -295,7 +305,7 @@ export default function ProfilePage() {
         )}
 
         <StatsPanel stats={stats} />
-        <CryCalendar calendarData={calendarData} />
+        <CryCalendar calendarData={calendarData} onDateClick={(date) => { setCalendarDateFilter(date); setShowAll(false); }} />
 
         <div>
           <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">

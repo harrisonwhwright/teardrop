@@ -7,7 +7,7 @@ import { getSupabase } from '@/lib/supabase';
 import PageHeader from '@/components/PageHeader';
 import { toast } from 'sonner';
 
-const ADMIN_EMAIL = 'harrisonwhwright@gmail.com';
+const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'harrisonwhwright@gmail.com';
 
 export default function AdminPage() {
   const router = useRouter();

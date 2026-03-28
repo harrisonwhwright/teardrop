@@ -1,24 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { getUser, getNotifications, markNotificationsRead, deleteNotification } from '@/lib/storage';
+import { getSupabase } from '@/lib/supabase';
+import { showLocalNotification, isPushSupported } from '@/lib/pushNotifications';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
+import EmptyState from '@/components/EmptyState';
 import { toast } from 'sonner';
-
-function timeAgo(dateStr) {
-  const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
+import { timeAgo } from '@/lib/timeAgo';
 
 const TYPE_CONFIG = {
   friend_request: { emoji: '👋', color: 'bg-blue-50 dark:bg-blue-900/30 border-blue-100 dark:border-blue-800' },
@@ -38,54 +29,67 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [ready, setReady] = useState(false);
 
+  const filterNotifs = useCallback((notifs) => {
+    const prefs = {
+      friend_request: localStorage.getItem('notif_friend_request') !== 'false',
+      friend_accepted: localStorage.getItem('notif_friend_accepted') !== 'false',
+      hug: localStorage.getItem('notif_hug') !== 'false',
+      comment: localStorage.getItem('notif_comment') !== 'false',
+    };
+    return notifs.filter(n => prefs[n.type] !== false);
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    const notifs = await getNotifications();
+    setNotifications(filterNotifs(notifs));
+    await markNotificationsRead();
+  }, [filterNotifs]);
+
   useEffect(() => {
+    let channel = null;
+
     async function init() {
       const u = await getUser();
       if (!u) { router.replace('/login'); return; }
-      const notifs = await getNotifications();
-      const prefs = {
-        friend_request: localStorage.getItem('notif_friend_request') !== 'false',
-        friend_accepted: localStorage.getItem('notif_friend_accepted') !== 'false',
-        hug: localStorage.getItem('notif_hug') !== 'false',
-        comment: localStorage.getItem('notif_comment') !== 'false',
-      };
-      const filtered = notifs.filter(n => prefs[n.type] !== false);
-      setNotifications(filtered);
-      await markNotificationsRead();
+
+      await loadNotifications();
       setReady(true);
+
+      // Subscribe to real-time notifications
+      channel = getSupabase()
+        .channel('notifications')
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${u.id}`,
+        }, (payload) => {
+          loadNotifications();
+          // Show local notification if tab is hidden
+          if (document.hidden && isPushSupported() && Notification.permission === 'granted') {
+            const msg = payload.new?.message || 'You have a new notification';
+            showLocalNotification('Teardrop', {
+              body: msg,
+              icon: '/apple-touch-icon.png',
+              tag: 'teardrop-notification',
+            });
+          }
+        })
+        .subscribe();
     }
     init();
 
-    function filterNotifs(notifs) {
-      const prefs = {
-        friend_request: localStorage.getItem('notif_friend_request') !== 'false',
-        friend_accepted: localStorage.getItem('notif_friend_accepted') !== 'false',
-        hug: localStorage.getItem('notif_hug') !== 'false',
-        comment: localStorage.getItem('notif_comment') !== 'false',
-      };
-      return notifs.filter(n => prefs[n.type] !== false);
-    }
-
-    // Poll for new notifications every 30 seconds
-    const interval = setInterval(async () => {
-      const notifs = await getNotifications();
-      setNotifications(filterNotifs(notifs));
-      await markNotificationsRead();
-    }, 30000);
-
-    // Refresh on tab focus
-    const handleFocus = async () => {
-      const notifs = await getNotifications();
-      setNotifications(filterNotifs(notifs));
-      await markNotificationsRead();
+    // Refresh on tab focus as fallback
+    const handleFocus = () => {
+      loadNotifications();
     };
     window.addEventListener('focus', handleFocus);
 
     return () => {
-      clearInterval(interval);
+      if (channel) channel.unsubscribe();
       window.removeEventListener('focus', handleFocus);
     };
-  }, [router]);
+  }, [router, loadNotifications]);
 
   const handleDelete = async (id) => {
     await deleteNotification(id);
@@ -105,11 +109,11 @@ export default function NotificationsPage() {
 
       <div className="max-w-lg mx-auto px-4 py-4 space-y-2">
         {notifications.length === 0 ? (
-          <div className="text-center py-16">
-            <span className="text-5xl block mb-4">🔔</span>
-            <p className="text-slate-500 dark:text-slate-400">No notifications yet</p>
-            <p className="text-sm text-slate-400">When friends interact with you, you&apos;ll see it here</p>
-          </div>
+          <EmptyState
+            emoji="🔔"
+            title="No notifications yet"
+            subtitle="When friends interact with you, you'll see it here"
+          />
         ) : (
           notifications.map(notif => {
             const config = TYPE_CONFIG[notif.type] || { emoji: '🔔', color: 'bg-slate-50 dark:bg-slate-800 border-slate-100 dark:border-slate-700' };

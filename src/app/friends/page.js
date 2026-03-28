@@ -6,21 +6,10 @@ import { getUser, getFriends, removeFriend, getFriendRequests, sendFriendRequest
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import EmptyState from '@/components/EmptyState';
 import { toast } from 'sonner';
+import { timeAgo } from '@/lib/timeAgo';
 import Link from 'next/link';
-
-function timeAgo(dateStr) {
-  const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 export default function FriendsPage() {
   return (
@@ -326,9 +315,11 @@ function FriendsContent() {
             Your Friends {friends.length > 0 && `(${friends.length})`}
           </p>
           {friends.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">
-              No friends yet. Send a friend request above!
-            </p>
+            <EmptyState
+              emoji="👥"
+              title="No friends yet"
+              subtitle="Send a friend request above to get started!"
+            />
           ) : (
             <div className="space-y-2">
               {friends.map(friend => (

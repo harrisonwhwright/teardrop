@@ -1,25 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment, deleteComment, reportComment, toggleCommentLike } from '@/lib/storage';
+import { getComments, addComment, deleteComment, reportComment, toggleCommentLike, getFriends } from '@/lib/storage';
+import { timeAgo } from '@/lib/timeAgo';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
 
 const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://teardrop.community';
 
-function timeAgo(dateStr) {
-  const seconds = Math.floor((Date.now() - new Date(dateStr)) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
+function renderCommentText(text, router) {
+  const regex = /@\[([^\]]+)\]\(([^)]+)\)/g;
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.substring(lastIndex, match.index));
+    }
+    const name = match[1];
+    const code = match[2];
+    parts.push(
+      <span
+        key={match.index}
+        className="text-indigo-600 dark:text-indigo-400 font-medium cursor-pointer hover:underline"
+        onClick={(e) => { e.stopPropagation(); router.push(`/user/${code}`); }}
+      >
+        @{name}
+      </span>
+    );
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parts.push(text.substring(lastIndex));
+  }
+  return parts.length > 0 ? parts : text;
 }
 
 function IntensityDrops({ level }) {
@@ -45,6 +62,74 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
   const [hugAnimating, setHugAnimating] = useState(false);
   const [hugPending, setHugPending] = useState(false);
   const [commentLikes, setCommentLikes] = useState({});
+  const [showMentions, setShowMentions] = useState(false);
+  const [mentionResults, setMentionResults] = useState([]);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [friendsCache, setFriendsCache] = useState(null);
+  const commentInputRef = useRef(null);
+  const mentionDropdownRef = useRef(null);
+
+  const loadFriendsIfNeeded = useCallback(async () => {
+    if (friendsCache) return friendsCache;
+    const friends = await getFriends();
+    setFriendsCache(friends);
+    return friends;
+  }, [friendsCache]);
+
+  const handleCommentChange = async (e) => {
+    const value = e.target.value;
+    const cursorPos = e.target.selectionStart;
+    setCommentText(value);
+
+    const beforeCursor = value.substring(0, cursorPos);
+    const atMatch = beforeCursor.match(/@([a-zA-Z0-9 ]*)$/);
+    if (atMatch) {
+      const query = atMatch[1].toLowerCase();
+      const friends = await loadFriendsIfNeeded();
+      const filtered = friends.filter(f =>
+        f.name.toLowerCase().includes(query)
+      ).slice(0, 5);
+      setMentionResults(filtered);
+      setMentionIndex(0);
+      setShowMentions(filtered.length > 0);
+    } else {
+      setShowMentions(false);
+    }
+  };
+
+  const insertMention = (friend) => {
+    const input = commentInputRef.current;
+    if (!input) return;
+    const cursorPos = input.selectionStart;
+    const beforeCursor = commentText.substring(0, cursorPos);
+    const afterCursor = commentText.substring(cursorPos);
+    const atIndex = beforeCursor.lastIndexOf('@');
+    const newText = beforeCursor.substring(0, atIndex) + `@[${friend.name}](${friend.friendCode}) ` + afterCursor;
+    setCommentText(newText);
+    setShowMentions(false);
+    setTimeout(() => {
+      const newPos = atIndex + `@[${friend.name}](${friend.friendCode}) `.length;
+      input.focus();
+      input.setSelectionRange(newPos, newPos);
+    }, 0);
+  };
+
+  const handleMentionKeyDown = (e) => {
+    if (!showMentions) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setMentionIndex(i => Math.min(i + 1, mentionResults.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMentionIndex(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && mentionResults.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      insertMention(mentionResults[mentionIndex]);
+    } else if (e.key === 'Escape') {
+      setShowMentions(false);
+    }
+  };
 
   const triggerMatch = TRIGGERS.find(t => t.id === cry.trigger);
   const trigger = triggerMatch || (cry.triggerLabel ? { id: cry.trigger, label: cry.triggerLabel, emoji: '🏷️' } : (cry.trigger ? { id: cry.trigger, label: cry.trigger.replace(/^custom_/, '').replace(/_/g, ' '), emoji: '🏷️' } : null));
@@ -56,6 +141,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
   const toggleComments = async () => {
     if (!showComments) {
       setLoadingComments(true);
+      setFriendsCache(null);
       const fetched = await getComments(cry.id);
       setComments(fetched);
       setLocalCommentCount(fetched.length);
@@ -174,31 +260,41 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400">{timeAgo(cry.createdAt)}</p>
+                <p className="text-xs text-slate-500">{timeAgo(cry.createdAt)}</p>
               </div>
             </div>
             <div className="text-right">
               <IntensityDrops level={cry.intensity} />
-              <p className="text-xs text-slate-400 mt-0.5">{INTENSITY_LABELS[cry.intensity]}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{INTENSITY_LABELS[cry.intensity]}</p>
             </div>
           </div>
 
           {/* Note */}
           {cry.triggerNote && (
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-              {cry.triggerNote}
+              {renderCommentText(cry.triggerNote, router)}
             </p>
           )}
 
           {/* Location */}
           {cry.location && (
-            <p className="text-xs text-slate-400 mb-3">📍 {cry.location}</p>
+            <p className="text-xs text-slate-500 mb-3">📍 {cry.location}</p>
           )}
         </div>
 
         {/* Photo */}
         {cry.photo && (
-          <img src={cry.photo} alt="Cry photo" className="w-full object-contain max-h-96 bg-slate-50 dark:bg-slate-900" />
+          <div className="relative w-full max-h-96 bg-slate-50 dark:bg-slate-900">
+            <Image
+              src={cry.photo}
+              alt="Cry photo"
+              width={600}
+              height={400}
+              className="w-full object-contain max-h-96"
+              loading="lazy"
+              sizes="(max-width: 512px) 100vw, 512px"
+            />
+          </div>
         )}
 
         <div className="px-4 pb-4">
@@ -299,7 +395,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                       <div className="flex-1">
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{c.userName}</span>
                         <span className="text-xs text-slate-400 ml-1.5">{timeAgo(c.createdAt)}</span>
-                        <p className="text-sm text-slate-600 dark:text-slate-300">{c.text}</p>
+                        <p className="text-sm text-slate-600 dark:text-slate-300">{renderCommentText(c.text, router)}</p>
                       </div>
                       <button
                         onClick={async () => {
@@ -343,11 +439,40 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
               )}
               <form onSubmit={handleAddComment} className="flex gap-2">
                 <div className="flex-1 relative">
+                  {showMentions && mentionResults.length > 0 && (
+                    <div
+                      ref={mentionDropdownRef}
+                      className="absolute bottom-full left-0 right-0 mb-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg shadow-lg overflow-hidden z-10"
+                    >
+                      {mentionResults.map((friend, i) => (
+                        <button
+                          key={friend.friendCode}
+                          type="button"
+                          onClick={() => insertMention(friend)}
+                          className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                            i === mentionIndex
+                              ? 'bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          <span className="text-base">{friend.emoji}</span>
+                          <span className="font-medium">{friend.name}</span>
+                          <span className="text-xs text-slate-400 ml-auto">{friend.friendCode}</span>
+                        </button>
+                      ))}
+                      <div className="px-3 py-1 text-[10px] text-slate-400 bg-slate-50 dark:bg-slate-700/50">
+                        Type @ to mention a friend
+                      </div>
+                    </div>
+                  )}
                   <input
+                    ref={commentInputRef}
                     type="text"
                     value={commentText}
-                    onChange={e => setCommentText(e.target.value)}
-                    placeholder="Send some support..."
+                    onChange={handleCommentChange}
+                    onKeyDown={handleMentionKeyDown}
+                    onBlur={() => setTimeout(() => setShowMentions(false), 200)}
+                    placeholder="Send some support... (@ to mention)"
                     maxLength={500}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:text-slate-200 placeholder:text-slate-400"
                   />

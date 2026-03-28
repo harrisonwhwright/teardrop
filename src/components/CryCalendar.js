@@ -1,6 +1,10 @@
 'use client';
 
-export default function CryCalendar({ calendarData }) {
+import { useState } from 'react';
+
+export default function CryCalendar({ calendarData, onDateClick }) {
+  const [selectedDate, setSelectedDate] = useState(null);
+
   // Generate last 12 weeks of days
   const weeks = [];
   const today = new Date();
@@ -27,18 +31,48 @@ export default function CryCalendar({ calendarData }) {
     weeks.push(currentWeek);
   }
 
-  function getColor(count) {
+  function getColor(count, isSelected) {
+    if (isSelected) return 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-800';
     if (count === 0) return 'bg-slate-100 dark:bg-slate-700';
     if (count === 1) return 'bg-indigo-200 dark:bg-indigo-400';
     if (count === 2) return 'bg-indigo-400 dark:bg-indigo-500';
     return 'bg-indigo-600 dark:bg-indigo-300';
   }
 
+  function getBgColor(count) {
+    if (count === 0) return 'bg-slate-100 dark:bg-slate-700';
+    if (count === 1) return 'bg-indigo-200 dark:bg-indigo-400';
+    if (count === 2) return 'bg-indigo-400 dark:bg-indigo-500';
+    return 'bg-indigo-600 dark:bg-indigo-300';
+  }
+
+  const handleClick = (day) => {
+    if (day.count === 0) return;
+    const newDate = selectedDate === day.date ? null : day.date;
+    setSelectedDate(newDate);
+    onDateClick?.(newDate);
+  };
+
   const dayLabels = ['', 'M', '', 'W', '', 'F', ''];
 
   return (
     <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">Cry Calendar</h3>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Cry Calendar</h3>
+        {selectedDate && (
+          <button
+            onClick={() => { setSelectedDate(null); onDateClick?.(null); }}
+            className="text-xs text-indigo-500 hover:text-indigo-700 transition-colors"
+          >
+            Clear filter
+          </button>
+        )}
+      </div>
+      {selectedDate && (
+        <p className="text-xs text-indigo-600 dark:text-indigo-400 mb-2 font-medium">
+          {calendarData[selectedDate] || 0} {(calendarData[selectedDate] || 0) === 1 ? 'cry' : 'cries'} on {new Date(selectedDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+        </p>
+      )}
       <div className="flex gap-1">
         <div className="flex flex-col gap-1 mr-1">
           {dayLabels.map((label, i) => (
@@ -52,7 +86,8 @@ export default function CryCalendar({ calendarData }) {
             {week.map((day) => (
               <div
                 key={day.date}
-                className={`w-3 h-3 rounded-sm ${getColor(day.count)}`}
+                onClick={() => handleClick(day)}
+                className={`w-3 h-3 rounded-sm ${getBgColor(day.count)} ${selectedDate === day.date ? 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-800' : ''} ${day.count > 0 ? 'cursor-pointer hover:ring-1 hover:ring-indigo-400' : ''} transition-all`}
                 title={`${day.date}: ${day.count} ${day.count === 1 ? 'cry' : 'cries'}`}
               />
             ))}

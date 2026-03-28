@@ -8,6 +8,7 @@ import CryCard from '@/components/CryCard';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
 import { FeedSkeleton } from '@/components/Skeleton';
+import EmptyState from '@/components/EmptyState';
 import { toast } from 'sonner';
 
 export default function FeedPage() {
@@ -63,8 +64,12 @@ export default function FeedPage() {
       // Check streak status
       const myCries = await getMyCries();
       const stats = calculateStats(myCries);
-      const today = new Date().toISOString().split('T')[0];
-      const criedToday = myCries.some(c => new Date(c.createdAt).toISOString().split('T')[0] === today);
+      const todayDate = new Date();
+      const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+      const criedToday = myCries.some(c => {
+        const d = new Date(c.createdAt);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === today;
+      });
       if (stats.streak > 0 && !criedToday) {
         setStreakInfo({ streak: stats.streak, atRisk: true });
       } else if (stats.streak > 0) {
@@ -273,21 +278,17 @@ export default function FeedPage() {
         )}
 
         {filteredCries.length === 0 ? (
-          <div className="text-center py-16">
-            <span className="text-5xl block mb-4">{searchQuery ? '🔍' : filter === 'mine' ? '📝' : filter === 'friends' ? '👥' : '🌍'}</span>
-            <p className="text-slate-500 dark:text-slate-400 font-medium">
-              {searchQuery ? `No results for "${searchQuery}"` :
+          <EmptyState
+            emoji={searchQuery ? '🔍' : filter === 'mine' ? '📝' : filter === 'friends' ? '👥' : '🌍'}
+            title={searchQuery ? `No results for "${searchQuery}"` :
                filter === 'mine' ? 'No cries logged yet' :
                filter === 'friends' ? 'No friend activity yet' :
                'No public cries yet'}
-            </p>
-            <p className="text-sm text-slate-400 mt-1">
-              {searchQuery ? 'Try a different search term.' :
+            subtitle={searchQuery ? 'Try a different search term.' :
                filter === 'mine' ? 'Tap the + button to log your first cry' :
                filter === 'friends' ? 'Add friends to see their cries here' :
                'Be the first to share publicly!'}
-            </p>
-          </div>
+          />
         ) : (
           <>
             {filteredCries.map(cry => {

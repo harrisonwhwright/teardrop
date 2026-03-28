@@ -76,7 +76,6 @@ export async function getCries(limit = 20, offset = 0) {
     .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
-  if (error) console.error('[getCries] error:', error);
   return (data || []).map(mapCryFromDb);
 }
 
@@ -88,8 +87,6 @@ export async function getMyCries() {
     .select('*, profiles!cries_user_id_fkey(name, emoji, friend_code), comments(count)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
-  if (error) console.error('[getMyCries] error:', error);
-  console.log('[getMyCries] returned', (data || []).length, 'cries');
   return (data || []).map(mapCryFromDb);
 }
 
@@ -107,6 +104,7 @@ export async function addCry(cry) {
       .upload(filename, cry.photoFile, { contentType: cry.photoFile.type });
     if (uploadError) {
       console.error('Photo upload failed:', uploadError);
+      // Continue creating the cry without a photo — user is notified below
     } else if (uploadData) {
       const { data: urlData } = supabase.storage
         .from('cry-photos')
@@ -128,8 +126,6 @@ export async function addCry(cry) {
     photo_url: photoUrl,
     created_at: cry.createdAt || new Date().toISOString(),
   };
-  console.log('[addCry] inserting:', payload);
-
   const { data, error } = await supabase
     .from('cries')
     .insert(payload)
@@ -140,8 +136,11 @@ export async function addCry(cry) {
     console.error('[addCry] error:', error);
     return null;
   }
-  console.log('[addCry] success:', data);
-  return data ? mapCryFromDb(data) : null;
+  const result = data ? mapCryFromDb(data) : null;
+  if (result && cry.photoFile && !photoUrl) {
+    result._photoFailed = true;
+  }
+  return result;
 }
 
 export async function getCry(id) {
@@ -179,7 +178,9 @@ export async function updateCry(id, updates) {
 }
 
 export async function deleteCry(id) {
-  await getSupabase().from('cries').delete().eq('id', id);
+  const userId = await getAuthUserId();
+  if (!userId) return;
+  await getSupabase().from('cries').delete().eq('id', id).eq('user_id', userId);
 }
 
 // ---- REPORTS / BLOCKS ----
@@ -204,9 +205,11 @@ export async function blockUser(blockedUserId) {
     blocked_id: blockedUserId,
   });
   if (error) return { error: error.message };
-  // Also remove friendship if it exists
-  await getSupabase().from('friendships').delete()
-    .or(`and(requester_id.eq.${userId},addressee_id.eq.${blockedUserId}),and(requester_id.eq.${blockedUserId},addressee_id.eq.${userId})`);
+  // Also remove friendship if it exists (both directions)
+  await supabase.from('friendships').delete()
+    .eq('requester_id', userId).eq('addressee_id', blockedUserId);
+  await supabase.from('friendships').delete()
+    .eq('requester_id', blockedUserId).eq('addressee_id', userId);
   return { error: null };
 }
 
@@ -332,19 +335,34 @@ export async function getFriendActivity() {
   const userId = await getAuthUserId();
   if (!userId) return {};
   const friends = await getFriends();
-  const friendCodes = friends.map(f => f.friendCode);
-  if (friendCodes.length === 0) return {};
+  if (friends.length === 0) return {};
 
+  // Get friend user IDs by looking up their profiles
+  const friendCodes = friends.map(f => f.friendCode);
+  const { data: friendProfiles } = await getSupabase()
+    .from('profiles')
+    .select('id, friend_code')
+    .in('friend_code', friendCodes);
+
+  if (!friendProfiles || friendProfiles.length === 0) return {};
+
+  const friendIds = friendProfiles.map(p => p.id);
+  const idToCode = {};
+  friendProfiles.forEach(p => { idToCode[p.id] = p.friend_code; });
+
+  // Fetch only cries from friends, limited and ordered
   const { data } = await getSupabase()
     .from('cries')
-    .select('user_id, created_at, profiles!cries_user_id_fkey(friend_code)')
+    .select('user_id, created_at')
+    .in('user_id', friendIds)
     .in('visibility', ['public', 'friends'])
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(friendIds.length * 3);
 
   const activity = {};
   (data || []).forEach(cry => {
-    const code = cry.profiles?.friend_code;
-    if (code && friendCodes.includes(code) && !activity[code]) {
+    const code = idToCode[cry.user_id];
+    if (code && !activity[code]) {
       activity[code] = cry.created_at;
     }
   });

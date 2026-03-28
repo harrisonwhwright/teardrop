@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getUser, saveUser, clearAllData, deleteAccount } from '@/lib/storage';
+import { getUser, saveUser, clearAllData, deleteAccount, getMyCries } from '@/lib/storage';
 import { getSupabase } from '@/lib/supabase';
+import { exportAsCSV, exportAsJSON } from '@/lib/export';
+import { requestPushPermission, isPushSupported } from '@/lib/pushNotifications';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Navbar from '@/components/Navbar';
 import PageHeader from '@/components/PageHeader';
@@ -31,6 +33,9 @@ export default function SettingsPage() {
     notif_hug: true,
     notif_comment: true,
   });
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushPermission, setPushPermission] = useState('default');
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -53,6 +58,10 @@ export default function SettingsPage() {
         notif_hug: localStorage.getItem('notif_hug') !== 'false',
         notif_comment: localStorage.getItem('notif_comment') !== 'false',
       });
+      if (isPushSupported()) {
+        setPushPermission(Notification.permission);
+        setPushEnabled(localStorage.getItem('teardrop_push_enabled') === 'true');
+      }
       setReady(true);
     }
     init();
@@ -221,6 +230,99 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        {/* Push Notifications */}
+        {isPushSupported() && (
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
+            <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4">Push Notifications</h2>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-slate-700 dark:text-slate-300">Browser Notifications</p>
+                <p className="text-xs text-slate-500">
+                  {pushPermission === 'granted' ? 'Enabled — you\'ll get alerts when the app is in the background' :
+                   pushPermission === 'denied' ? 'Blocked — enable in browser settings' :
+                   'Get notified even when the app is closed'}
+                </p>
+              </div>
+              <button
+                onClick={async () => {
+                  if (pushPermission === 'denied') {
+                    toast.error('Notifications blocked. Please enable in browser settings.');
+                    return;
+                  }
+                  if (!pushEnabled) {
+                    const granted = await requestPushPermission();
+                    if (granted) {
+                      setPushEnabled(true);
+                      setPushPermission('granted');
+                      localStorage.setItem('teardrop_push_enabled', 'true');
+                      // Register service worker
+                      if ('serviceWorker' in navigator) {
+                        navigator.serviceWorker.register('/sw.js').catch(() => {});
+                      }
+                      toast.success('Push notifications enabled!');
+                    } else {
+                      setPushPermission(Notification.permission);
+                      toast.error('Permission not granted');
+                    }
+                  } else {
+                    setPushEnabled(false);
+                    localStorage.setItem('teardrop_push_enabled', 'false');
+                    toast.success('Push notifications disabled');
+                  }
+                }}
+                disabled={pushPermission === 'denied'}
+                className={`relative w-12 h-7 rounded-full transition-colors ${
+                  pushEnabled && pushPermission === 'granted' ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-600'
+                } ${pushPermission === 'denied' ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow-sm transition-transform ${
+                    pushEnabled && pushPermission === 'granted' ? 'translate-x-5' : ''
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Your Data */}
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Your Data</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">Download all your cry data</p>
+          <div className="flex gap-2">
+            <button
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  const cries = await getMyCries();
+                  if (cries.length === 0) { toast('No data to export'); return; }
+                  exportAsCSV(cries);
+                  toast.success('CSV downloaded!');
+                } finally { setExporting(false); }
+              }}
+              disabled={exporting}
+              className="flex-1 py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-xl text-sm font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50"
+            >
+              Export CSV
+            </button>
+            <button
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  const cries = await getMyCries();
+                  if (cries.length === 0) { toast('No data to export'); return; }
+                  exportAsJSON(cries);
+                  toast.success('JSON downloaded!');
+                } finally { setExporting(false); }
+              }}
+              disabled={exporting}
+              className="flex-1 py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-xl text-sm font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50"
+            >
+              Export JSON
+            </button>
+          </div>
+        </div>
+
         {/* About */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
           <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">About Teardrop</h2>
@@ -228,7 +330,7 @@ export default function SettingsPage() {
           <p className="text-sm text-slate-500">Every tear tells a story. 💧</p>
         </div>
 
-        {userEmail === 'harrisonwhwright@gmail.com' && (
+        {userEmail === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'harrisonwhwright@gmail.com') && (
           <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-amber-100 dark:border-amber-900">
             <h2 className="text-sm font-semibold text-amber-600 dark:text-amber-400 mb-2">Admin</h2>
             <Link href="/admin" className="block text-sm text-indigo-600 dark:text-indigo-400 hover:underline">

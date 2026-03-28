@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { addCry, getUser, getCustomTriggers, addCustomTrigger, removeCustomTrigger, getHiddenTriggers, hideTrigger, unhideTrigger } from '@/lib/storage';
+import { addCry, getUser, getCustomTriggers, addCustomTrigger, removeCustomTrigger, getHiddenTriggers, hideTrigger, unhideTrigger, getFriends } from '@/lib/storage';
 import { DEFAULT_TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
 import { compressImage } from '@/lib/imageCompress';
 import { checkRateLimit } from '@/lib/rateLimit';
@@ -33,6 +33,13 @@ export default function CryForm() {
   const [showManageTriggers, setShowManageTriggers] = useState(false);
   const [newTriggerName, setNewTriggerName] = useState('');
 
+  // Mention state
+  const [showMentions, setShowMentions] = useState(false);
+  const [mentionResults, setMentionResults] = useState([]);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [friendsCache, setFriendsCache] = useState(null);
+  const noteRef = useRef(null);
+
   useEffect(() => {
     async function loadTriggers() {
       setCustomTriggers(await getCustomTriggers());
@@ -40,6 +47,67 @@ export default function CryForm() {
     }
     loadTriggers();
   }, []);
+
+  const loadFriendsIfNeeded = useCallback(async () => {
+    if (friendsCache) return friendsCache;
+    const friends = await getFriends();
+    setFriendsCache(friends);
+    return friends;
+  }, [friendsCache]);
+
+  const handleNoteChange = async (e) => {
+    const value = e.target.value;
+    const cursorPos = e.target.selectionStart;
+    setTriggerNote(value);
+
+    const beforeCursor = value.substring(0, cursorPos);
+    const atMatch = beforeCursor.match(/@([a-zA-Z0-9 ]*)$/);
+    if (atMatch) {
+      const query = atMatch[1].toLowerCase();
+      const friends = await loadFriendsIfNeeded();
+      const filtered = friends.filter(f =>
+        f.name.toLowerCase().includes(query)
+      ).slice(0, 5);
+      setMentionResults(filtered);
+      setMentionIndex(0);
+      setShowMentions(filtered.length > 0);
+    } else {
+      setShowMentions(false);
+    }
+  };
+
+  const insertNoteMention = (friend) => {
+    const input = noteRef.current;
+    if (!input) return;
+    const cursorPos = input.selectionStart;
+    const beforeCursor = triggerNote.substring(0, cursorPos);
+    const afterCursor = triggerNote.substring(cursorPos);
+    const atIndex = beforeCursor.lastIndexOf('@');
+    const newText = beforeCursor.substring(0, atIndex) + `@[${friend.name}](${friend.friendCode}) ` + afterCursor;
+    setTriggerNote(newText);
+    setShowMentions(false);
+    setTimeout(() => {
+      const newPos = atIndex + `@[${friend.name}](${friend.friendCode}) `.length;
+      input.focus();
+      input.setSelectionRange(newPos, newPos);
+    }, 0);
+  };
+
+  const handleMentionKeyDown = (e) => {
+    if (!showMentions) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setMentionIndex(i => Math.min(i + 1, mentionResults.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMentionIndex(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && mentionResults.length > 0) {
+      e.preventDefault();
+      insertNoteMention(mentionResults[mentionIndex]);
+    } else if (e.key === 'Escape') {
+      setShowMentions(false);
+    }
+  };
 
   // Warn before navigating away with unsaved data
   const hasUnsavedData = trigger || triggerNote || photoFile || location || duration || moodAfter;
@@ -140,7 +208,11 @@ export default function CryForm() {
     });
 
     if (result) {
-      toast.success('Cry logged! 💧');
+      if (result._photoFailed) {
+        toast.success('Cry logged, but photo failed to upload.', { duration: 4000 });
+      } else {
+        toast.success('Cry logged! 💧');
+      }
     } else {
       toast.error('Failed to save. Please try again.');
       setSubmitting(false);
@@ -355,14 +427,42 @@ export default function CryForm() {
             </span>
           )}
         </div>
-        <textarea
-          value={triggerNote}
-          onChange={e => setTriggerNote(e.target.value)}
-          placeholder="What happened? How did it feel?"
-          rows={3}
-          maxLength={1000}
-          className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 resize-none"
-        />
+        <div className="relative">
+          {showMentions && mentionResults.length > 0 && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg shadow-lg overflow-hidden z-10">
+              {mentionResults.map((friend, i) => (
+                <button
+                  key={friend.friendCode}
+                  type="button"
+                  onClick={() => insertNoteMention(friend)}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                    i === mentionIndex
+                      ? 'bg-indigo-50 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span className="text-base">{friend.emoji}</span>
+                  <span className="font-medium">{friend.name}</span>
+                  <span className="text-xs text-slate-400 ml-auto">{friend.friendCode}</span>
+                </button>
+              ))}
+              <div className="px-3 py-1 text-[10px] text-slate-400 bg-slate-50 dark:bg-slate-700/50">
+                Type @ to mention a friend
+              </div>
+            </div>
+          )}
+          <textarea
+            ref={noteRef}
+            value={triggerNote}
+            onChange={handleNoteChange}
+            onKeyDown={handleMentionKeyDown}
+            onBlur={() => setTimeout(() => setShowMentions(false), 200)}
+            placeholder="What happened? How did it feel? (@ to mention)"
+            rows={3}
+            maxLength={1000}
+            className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 resize-none"
+          />
+        </div>
       </div>
 
       {/* Photo */}

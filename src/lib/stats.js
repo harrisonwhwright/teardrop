@@ -24,26 +24,28 @@ export function calculateStats(cries) {
   return { totalCries, streak, avgIntensity, topTrigger, totalHugs };
 }
 
+function toLocalDate(dateStr) {
+  const d = new Date(dateStr);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function calculateStreak(cries) {
   if (!cries.length) return 0;
 
-  const days = new Set(
-    cries.map(c => new Date(c.createdAt).toISOString().split('T')[0])
-  );
-
+  const days = new Set(cries.map(c => toLocalDate(c.createdAt)));
   const sortedDays = [...days].sort().reverse();
-  const today = new Date().toISOString().split('T')[0];
+  const today = toLocalDate(new Date().toISOString());
 
   if (sortedDays[0] !== today) {
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    const yesterday = toLocalDate(new Date(Date.now() - 86400000).toISOString());
     if (sortedDays[0] !== yesterday) return 0;
   }
 
   let streak = 1;
   for (let i = 0; i < sortedDays.length - 1; i++) {
-    const current = new Date(sortedDays[i]);
-    const next = new Date(sortedDays[i + 1]);
-    const diffDays = (current - next) / 86400000;
+    const current = new Date(sortedDays[i] + 'T12:00:00');
+    const next = new Date(sortedDays[i + 1] + 'T12:00:00');
+    const diffDays = Math.round((current - next) / 86400000);
     if (diffDays === 1) {
       streak++;
     } else {
@@ -57,7 +59,7 @@ function calculateStreak(cries) {
 export function getCryCalendarData(cries) {
   const data = {};
   cries.forEach(cry => {
-    const day = new Date(cry.createdAt).toISOString().split('T')[0];
+    const day = toLocalDate(cry.createdAt);
     data[day] = (data[day] || 0) + 1;
   });
   return data;
