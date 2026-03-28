@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment, deleteComment, reportComment, reportUser, toggleCommentLike, getFriends } from '@/lib/storage';
+import { getComments, addComment, deleteComment, reportComment, reportUser, toggleCommentLike, getCommentLikes, getFriends } from '@/lib/storage';
 import { timeAgo } from '@/lib/timeAgo';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
@@ -151,6 +151,13 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
       setComments(fetched);
       setLocalCommentCount(fetched.length);
       setHasMoreComments(fetched.length === COMMENT_LIMIT);
+      // Load like state for each comment
+      const likesMap = {};
+      await Promise.all(fetched.map(async (c) => {
+        const likes = await getCommentLikes(c.id);
+        likesMap[c.id] = Array.isArray(likes) ? likes : [];
+      }));
+      setCommentLikes(likesMap);
       setLoadingComments(false);
     }
     setShowComments(!showComments);
@@ -457,7 +464,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                       )}
                       {c.userId !== currentUserId && (
                         <button
-                          onClick={() => { reportComment(c.id, 'inappropriate'); toast.success('Comment reported'); }}
+                          onClick={async () => { const res = await reportComment(c.id, 'inappropriate'); if (res?.error) { toast.error(res.error); } else { toast.success('Comment reported'); } }}
                           className="opacity-0 group-hover:opacity-100 text-xs text-slate-400 hover:text-amber-500 transition-all px-1"
                           title="Report comment"
                         >

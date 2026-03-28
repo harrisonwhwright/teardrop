@@ -28,13 +28,38 @@ export default function AdminPage() {
       }
       setIsAdmin(true);
 
-      // Fetch all reports
-      const { data, error: fetchError } = await getSupabase()
+      // Fetch reports (no FK join — reports references auth.users, not profiles)
+      const { data: rawReports, error: fetchError } = await getSupabase()
         .from('reports')
-        .select('*, reporter:profiles!reports_reporter_id_fkey(name, emoji, friend_code), reported:profiles!reports_reported_user_id_fkey!left(name, emoji, friend_code)')
+        .select('*')
         .order('created_at', { ascending: false });
-      if (fetchError) console.error('Failed to fetch reports:', fetchError);
-      setReports(data || []);
+      if (fetchError) {
+        console.error('Failed to fetch reports:', fetchError);
+        toast.error('Failed to load reports: ' + fetchError.message);
+      }
+
+      // Look up profile info for reporter and reported user IDs
+      const userIds = new Set();
+      (rawReports || []).forEach(r => {
+        if (r.reporter_id) userIds.add(r.reporter_id);
+        if (r.reported_user_id) userIds.add(r.reported_user_id);
+      });
+      const profileMap = {};
+      if (userIds.size > 0) {
+        const { data: profiles } = await getSupabase()
+          .from('profiles')
+          .select('id, name, emoji, friend_code')
+          .in('id', [...userIds]);
+        (profiles || []).forEach(p => { profileMap[p.id] = p; });
+      }
+
+      // Attach profile info to reports
+      const enrichedReports = (rawReports || []).map(r => ({
+        ...r,
+        reporter: profileMap[r.reporter_id] || null,
+        reported: profileMap[r.reported_user_id] || null,
+      }));
+      setReports(enrichedReports);
       setReady(true);
     }
     init();
