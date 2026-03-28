@@ -31,7 +31,7 @@ export default function AdminPage() {
       // Fetch all reports
       const { data } = await getSupabase()
         .from('reports')
-        .select('*, reporter:profiles!reports_reporter_id_fkey(name, emoji, friend_code), reported:profiles!reports_reported_user_id_fkey(name, emoji, friend_code)')
+        .select('*, reporter:profiles!reports_reporter_id_fkey(name, emoji, friend_code), reported:profiles!reports_reported_user_id_fkey!left(name, emoji, friend_code)')
         .order('created_at', { ascending: false });
       setReports(data || []);
       setReady(true);

@@ -577,11 +577,16 @@ export async function deleteComment(commentId) {
 export async function reportComment(commentId, reason) {
   const userId = await getAuthUserId();
   if (!userId) return { error: 'Not logged in' };
+  // Look up the comment's author so the report links to a user
+  const { data: comment } = await getSupabase()
+    .from('comments')
+    .select('user_id')
+    .eq('id', commentId)
+    .single();
   const { error } = await getSupabase().from('reports').insert({
     reporter_id: userId,
-    reported_comment_id: commentId,
-    reason: reason || 'inappropriate comment',
-    type: 'comment',
+    reported_user_id: comment?.user_id || null,
+    reason: reason || 'Inappropriate comment',
   });
   if (error) return { error: 'Failed to report' };
   return { success: true };

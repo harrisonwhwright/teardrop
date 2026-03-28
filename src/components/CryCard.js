@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { TRIGGERS, DURATIONS, MOODS_AFTER, INTENSITY_LABELS, VISIBILITY_OPTIONS } from '@/lib/stats';
-import { getComments, addComment, deleteComment, reportComment, toggleCommentLike, getFriends } from '@/lib/storage';
+import { getComments, addComment, deleteComment, reportComment, reportUser, toggleCommentLike, getFriends } from '@/lib/storage';
 import { timeAgo } from '@/lib/timeAgo';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from 'sonner';
@@ -362,7 +362,7 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
             >
               💬{localCommentCount > 0 && <span>{localCommentCount}</span>}
             </button>
-            {isOwn && (
+            {isOwn ? (
               <>
                 <button
                   onClick={(e) => { e.stopPropagation(); router.push(`/cry/${cry.id}/edit`); }}
@@ -383,6 +383,18 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
                   🗑️
                 </button>
               </>
+            ) : (
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const result = await reportUser(cry.userId, 'Reported post');
+                  if (result.error) { toast.error(result.error); } else { toast.success('Post reported'); }
+                }}
+                className="ml-auto flex items-center gap-1 px-2.5 py-1.5 rounded-full text-sm text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
+                title="Report post"
+              >
+                🚩
+              </button>
             )}
           </div>
 
