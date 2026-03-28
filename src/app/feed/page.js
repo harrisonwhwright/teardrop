@@ -175,14 +175,6 @@ export default function FeedPage() {
     if (id !== 'mine') setSearchQuery('');
   };
 
-  if (!loaded) return (
-    <div className="min-h-screen pb-20">
-      <PageHeader title="💧 Teardrop" subtitle="Your crying community" />
-      <div className="max-w-lg mx-auto px-4 py-4"><FeedSkeleton /></div>
-      <Navbar />
-    </div>
-  );
-
   const filteredCries = useMemo(() => allCries.filter(cry => {
     const uid = user?.id;
     const ufc = user?.friendCode;
@@ -209,6 +201,14 @@ export default function FeedPage() {
 
     return true;
   }), [allCries, user, friendCodes, filter, searchQuery]);
+
+  if (!loaded) return (
+    <div className="min-h-screen pb-20">
+      <PageHeader title="💧 Teardrop" subtitle="Your crying community" />
+      <div className="max-w-lg mx-auto px-4 py-4"><FeedSkeleton /></div>
+      <Navbar />
+    </div>
+  );
 
   const filters = [
     { id: 'mine', label: 'Mine' },

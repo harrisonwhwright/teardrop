@@ -120,14 +120,6 @@ export default function InsightsPage() {
     init();
   }, [router]);
 
-  if (!ready) return (
-    <div className="min-h-screen pb-24">
-      <PageHeader title="📊 Insights" subtitle="Understand your emotional patterns" />
-      <div className="max-w-lg mx-auto px-4 py-4"><InsightsSkeleton /></div>
-      <Navbar />
-    </div>
-  );
-
   const insights = useMemo(() => {
     const now = Date.now();
     const getWindowMs = (range) => {
@@ -208,6 +200,14 @@ export default function InsightsPage() {
   }, [cries, timeRange, customStart, customEnd]);
 
   const { filteredCries, previousCries, triggerData, intensityData, moodData, durationData, avgIntensity, prevAvgIntensity, topTrigger, photoCount, photoPct, longestGap, cryDays } = insights;
+
+  if (!ready) return (
+    <div className="min-h-screen pb-24">
+      <PageHeader title="📊 Insights" subtitle="Understand your emotional patterns" />
+      <div className="max-w-lg mx-auto px-4 py-4"><InsightsSkeleton /></div>
+      <Navbar />
+    </div>
+  );
 
   const ranges = [
     { id: 'all', label: 'All Time' },
