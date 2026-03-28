@@ -29,10 +29,11 @@ export default function AdminPage() {
       setIsAdmin(true);
 
       // Fetch all reports
-      const { data } = await getSupabase()
+      const { data, error: fetchError } = await getSupabase()
         .from('reports')
         .select('*, reporter:profiles!reports_reporter_id_fkey(name, emoji, friend_code), reported:profiles!reports_reported_user_id_fkey!left(name, emoji, friend_code)')
         .order('created_at', { ascending: false });
+      if (fetchError) console.error('Failed to fetch reports:', fetchError);
       setReports(data || []);
       setReady(true);
     }
@@ -56,7 +57,7 @@ export default function AdminPage() {
     if (!reportedUserId) { toast.error('No user to block'); return; }
     // Insert block record (admin-level block)
     const { error } = await getSupabase()
-      .from('blocked_users')
+      .from('blocks')
       .upsert({ blocker_id: report.reporter_id, blocked_id: reportedUserId });
     if (error) {
       toast.error('Failed to block user');

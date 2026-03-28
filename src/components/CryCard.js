@@ -165,7 +165,11 @@ export default function CryCard({ cry, hugged, onHug, isOwn, isFriend, onDelete,
   };
 
   const handleDeleteComment = async (commentId) => {
-    await deleteComment(commentId);
+    const success = await deleteComment(commentId);
+    if (!success) {
+      toast.error('Failed to delete comment');
+      return;
+    }
     const updated = comments.filter(c => c.id !== commentId);
     setComments(updated);
     setLocalCommentCount(updated.length);

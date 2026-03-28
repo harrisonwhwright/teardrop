@@ -210,12 +210,16 @@ export async function deleteCry(id) {
 export async function reportUser(reportedUserId, reason) {
   const userId = await getAuthUserId();
   if (!userId) return { error: 'Not logged in' };
+  if (!reportedUserId) return { error: 'No user to report' };
   const { error } = await getSupabase().from('reports').insert({
     reporter_id: userId,
     reported_user_id: reportedUserId,
     reason: sanitizeText(reason, 500),
   });
-  if (error) return { error: error.message };
+  if (error) {
+    console.error('[reportUser] error:', error);
+    return { error: error.message };
+  }
   return { error: null };
 }
 
@@ -570,25 +574,31 @@ export async function getComments(cryId, limit = 50, offset = 0) {
 
 export async function deleteComment(commentId) {
   const userId = await getAuthUserId();
-  if (!userId) return;
-  await getSupabase().from('comments').delete().eq('id', commentId).eq('user_id', userId);
+  if (!userId) return false;
+  const { error } = await getSupabase().from('comments').delete().eq('id', commentId).eq('user_id', userId);
+  if (error) console.error('[deleteComment] error:', error);
+  return !error;
 }
 
 export async function reportComment(commentId, reason) {
   const userId = await getAuthUserId();
   if (!userId) return { error: 'Not logged in' };
-  // Look up the comment's author so the report links to a user
+  // Look up the comment's author so the report links to a user (reported_user_id is NOT NULL)
   const { data: comment } = await getSupabase()
     .from('comments')
     .select('user_id')
     .eq('id', commentId)
     .single();
+  if (!comment?.user_id) return { error: 'Comment not found' };
   const { error } = await getSupabase().from('reports').insert({
     reporter_id: userId,
-    reported_user_id: comment?.user_id || null,
+    reported_user_id: comment.user_id,
     reason: reason || 'Inappropriate comment',
   });
-  if (error) return { error: 'Failed to report' };
+  if (error) {
+    console.error('[reportComment] error:', error);
+    return { error: error.message };
+  }
   return { success: true };
 }
 
